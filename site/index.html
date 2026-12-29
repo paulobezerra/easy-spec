@@ -6,95 +6,181 @@
 <title>easy-spec: spec-driven development skills for coding agents</title>
 <meta name="description" content="Spec-driven development skills for any coding agent that reads skills and runs terminal commands.">
 <style>
-:root{--bg:#0b0d12;--panel:#141824;--line:#262d40;--fg:#e8ebf3;--mut:#9aa4bd;--acc:#7c9cff;--code:#0f1320}
-@media (prefers-color-scheme:light){:root{--bg:#f7f8fb;--panel:#fff;--line:#dde1ec;--fg:#151a29;--mut:#5a647d;--acc:#3b5bdb;--code:#eef1f8}}
+:root{color-scheme:dark light;--bg:#0b0d12;--panel:#141824;--panel2:#1a2030;--line:#262d40;--fg:#e8ebf3;--mut:#9aa4bd;--acc:#7c9cff;--acc2:#5eead4;--on-acc:#0b0d12;--code:#0f1320}
+@media (prefers-color-scheme:light){:root{--bg:#f7f8fb;--panel:#fff;--panel2:#f0f2f8;--line:#dde1ec;--fg:#151a29;--mut:#525c75;--acc:#3451c7;--acc2:#0f766e;--on-acc:#fff;--code:#eef1f8}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
-.wrap{max-width:860px;margin:0 auto;padding:0 22px}
-nav{border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;flex-wrap:wrap;gap:6px 18px;padding-top:14px;padding-bottom:14px}
-nav b{margin-right:auto}
-h1{font-size:clamp(1.7rem,5vw,2.4rem);line-height:1.2;margin:48px 0 0}
-h2{margin:52px 0 12px}
-h3{margin:18px 0 6px;font-size:1rem}
-.lead{color:var(--mut);font-size:1.1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-wrap:break-word}
+a{color:var(--acc)}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-code{background:var(--code);border-radius:6px;padding:.08em .35em;font-size:.88em}
-pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;margin:0;font-size:.9rem}
-pre code{background:none;padding:0}
-.scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;background:var(--panel)}
-th,td{border:1px solid var(--line);padding:10px 12px;text-align:left;vertical-align:top}
-footer{border-top:1px solid var(--line);margin-top:56px;padding:22px 0 40px;color:var(--mut)}
+code{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:.08em .36em;font-size:.86em;white-space:nowrap}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.83rem;line-height:1.7}
+pre code{background:none;border:0;padding:0;font-size:1em;white-space:inherit}
+.wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+.hero{padding:80px 0 60px;text-align:center;background:radial-gradient(60% 70% at 50% 0,color-mix(in srgb,var(--acc) 16%,transparent),transparent)}
+.pill{display:inline-block;border:1px solid var(--line);background:var(--panel);color:var(--mut);padding:4px 14px;border-radius:99px;font-size:.85rem}
+h1{font-size:clamp(2.2rem,6.5vw,3.9rem);line-height:1.08;letter-spacing:-.035em;margin:22px 0 16px}
+h1 em{font-style:normal;color:var(--acc);background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.lead{max-width:640px;margin:0 auto 30px;color:var(--mut);font-size:1.15rem}
+.install{max-width:640px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--code);border:1px solid var(--line);border-radius:14px;padding:10px 10px 10px 18px;text-align:left}
+.install code{white-space:normal;flex:1 1 260px;background:none;border:0;padding:0;font-size:.92rem}
+.install button{margin-left:auto;background:var(--acc);color:var(--on-acc);border:0;border-radius:9px;padding:8px 18px;cursor:pointer;font:600 .95rem system-ui,sans-serif}
+.fine{max-width:640px;margin:14px auto 0;color:var(--mut);font-size:.86rem}
+section{padding:56px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(1.5rem,4vw,1.9rem);line-height:1.2;letter-spacing:-.02em;margin:0 0 8px}
+h2+.grid{margin-top:28px}
+h3{margin:0 0 6px;font-size:1.05rem}
+.sub{color:var(--mut);margin:0 0 28px;max-width:720px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.card{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card p{margin:0;color:var(--mut);font-size:.95rem}
+.tag{display:block;margin-bottom:8px;font-size:.73rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acc2)}
+.frame{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.frame header{padding:16px 18px 12px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.frame header h3{margin:0}
+.frame pre{padding:16px 18px}
+.frame p{margin-top:auto;padding:0 18px 18px;font-size:.88rem}
+.key{color:var(--acc2);font-weight:700}
+.flow{list-style:none;margin:0;padding:0;display:grid;gap:26px}
+.flow li{position:relative;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 16px}
+.flow li.optional{border-style:dashed;border-color:var(--acc2);background:transparent}
+.flow li+li::before{content:"↓";position:absolute;top:-27px;left:50%;transform:translateX(-50%);color:var(--acc)}
+.flow .call{display:block;white-space:normal;font-size:.78rem;margin-bottom:8px;font-weight:700}
+.flow p{margin:0;color:var(--mut);font-size:.9rem}
+.group h3{color:var(--mut);font-size:.95rem;margin-bottom:12px}
+.group .card h4{margin:0 0 4px;font-size:1.25rem;color:var(--acc)}
+footer{padding:34px 0 56px;border-top:1px solid var(--line);color:var(--mut);text-align:center;font-size:.92rem}
+@media (min-width:640px){.g2,.pair{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:640px) and (max-width:899px){.g3{grid-template-columns:minmax(0,1fr)}.groups{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:960px){.flow{grid-template-columns:repeat(5,minmax(0,1fr))}.flow li+li::before{content:"→";top:50%;left:-20px;transform:translateY(-50%)}}
 </style>
 </head>
 <body>
-<nav>
+<header class="hero">
 <div class="wrap">
-<b>easy-spec</b>
-<a href="#install">Install</a>
-<a href="#flow">Flow</a>
-<a href="#git">Git</a>
-<a href="#values">Values</a>
-<a href="https://github.com/paulobezerra/easy-spec">GitHub</a>
+<span class="pill">easy-spec · spec-driven development skills for coding agents</span>
+<h1>A short spec.<br><em>A proof for every criterion.</em></h1>
+<p class="lead">You ask in a sentence. Your agent writes testable criteria, implements them and records how each one was proven, or marks it <code>PENDING</code>.</p>
+<div class="install">
+<code id="cmd">npx skills add paulobezerra/easy-spec --skill '*'</code>
+<button type="button" id="copy" aria-live="polite">Copy</button>
 </div>
-</nav>
-<main class="wrap">
-<h1>Spec-driven development skills for coding agents</h1>
-<p class="lead">A short spec with testable acceptance criteria, then code with a proof recorded for each one.</p>
-<p>They work in any coding agent that reads skills (<code>SKILL.md</code>) and runs commands in a terminal.</p>
+<p class="fine">Works in any coding agent that reads skills (<code>SKILL.md</code>) and runs commands in a terminal. Run it in your project's folder; you need Node.js, Python 3 and Git.</p>
+<p class="fine">The installer asks which agents, project or global, symlink or copy, and for a final confirmation, whose default can be No. To choose the agent directly, add <code>--agent &lt;name&gt;</code> from the <a href="https://github.com/vercel-labs/skills/blob/main/docs/agents.md#supported-agents">installer's list of agents</a>.</p>
+</div>
+</header>
 
-<section id="install">
-<h2>Install</h2>
-<p>Run in your project's folder, in a terminal. You need Node.js (for <code>npx</code>), Python 3 and Git.</p>
-<pre><code>npx skills add paulobezerra/easy-spec --skill '*'</code></pre>
-<p>The installer asks which agents, project or global, symlink or copy, and for a final confirmation, whose default can be No.</p>
-<p>To choose the agent directly, add <code>--agent &lt;name&gt;</code>, with a name from the <a href="https://github.com/vercel-labs/skills/blob/main/docs/agents.md#supported-agents">installer's list of agents</a>.</p>
-<p>Keep the whole set: the skills do not work one by one.</p>
+<main>
+<section id="example">
+<div class="wrap">
+<h2>What it looks like</h2>
+<p class="sub">An example: a late-fee rule in a made-up project, in the format the tool writes. The spec is an excerpt.</p>
+<div class="grid g3">
+<article class="card frame">
+<header><span class="tag">1 · You ask</span><h3>One sentence</h3></header>
+<pre><code><span class="key">/es-spec</span> Late fees must stop at 100 per customer</code></pre>
+<p>If something that changes the result is still open, the agent asks before writing.</p>
+</article>
+<article class="card frame">
+<header><span class="tag">2 · The spec</span><h3>spec.md</h3></header>
+<pre><code><span class="key"># SPC-001 — Cap late fees per customer</span>
+
+<span class="key">## Acceptance criteria</span>
+- C01 [unit] two fees of 80 for
+  one customer -> total is 100
+- C02 [unit] one fee of 80
+  -> total stays 80</code></pre>
+<p>Each criterion is an action and its exact expected result.</p>
+</article>
+<article class="card frame">
+<header><span class="tag">3 · The proofs</span><h3>proofs.md</h3></header>
+<pre><code><span class="key"># Proofs: SPC-001</span>
+
+- C01: tests/test_fees.py -
+  FeeCap.test_total_stops_at_100
+- C02: tests/test_fees.py -
+  FeeCap.test_small_fee_is_kept</code></pre>
+<p>Written by <code>/es-code SPC-001</code>, next to the code.</p>
+</article>
+</div>
+</div>
 </section>
 
 <section id="flow">
+<div class="wrap">
 <h2>Flow</h2>
-<p>How you call a skill depends on the agent: in general <code>/es-spec</code>; in some, such as Codex, <code>$es-spec</code>.</p>
-<div class="scroll">
-<table>
-<tr><th>Step</th><th>You call</th><th>You get</th></tr>
-<tr><td>1</td><td><code>es-init</code></td><td>The project set up: <code>.es/project.md</code> and <code>.es/config.env</code></td></tr>
-<tr><td>2 (optional)</td><td><code>es-backlog &lt;source&gt;</code></td><td>Backlog items in <code>.es/backlog/</code>, from a file, pasted text or something read through MCP</td></tr>
-<tr><td>3</td><td><code>es-spec &lt;item ID or request&gt;</code></td><td>A spec with acceptance criteria and tasks in <code>.es/specs/</code>. Open doubts are asked first</td></tr>
-<tr><td>4</td><td><code>es-code &lt;ID&gt;</code></td><td>The implementation and a <code>proofs.md</code>: each criterion has its proof or stays <code>PENDING</code></td></tr>
-<tr><td>5</td><td><code>es-verify &lt;ID&gt;</code></td><td>The problems found and, if you chose documentation in <code>es-init</code>, the current behavior in <code>docs/</code></td></tr>
-</table>
+<p class="sub">How you call a skill depends on the agent: in general <code>/es-spec</code>; in some, such as Codex, <code>$es-spec</code>.</p>
+<ol class="flow">
+<li><span class="tag">Step 1</span><code class="call">/es-init</code><p>Sets up the project, once.</p></li>
+<li class="optional"><span class="tag">2 · Optional</span><code class="call">/es-backlog &lt;source&gt;</code><p>Turns a file, pasted text or something read through MCP into backlog items.</p></li>
+<li><span class="tag">Step 3</span><code class="call">/es-spec &lt;request&gt;</code><p>Writes the criteria and tasks, from a request or a backlog item ID.</p></li>
+<li><span class="tag">Step 4</span><code class="call">/es-code &lt;ID&gt;</code><p>Implements the spec and records the proofs.</p></li>
+<li><span class="tag">Step 5</span><code class="call">/es-verify &lt;ID&gt;</code><p>Reports problems and, if you chose it, documents the behavior in <code>docs/</code>.</p></li>
+</ol>
+</div>
+</section>
+
+<section id="limits">
+<div class="wrap">
+<h2>What it does not do</h2>
+<p class="sub">So you know what stays in your hands.</p>
+<div class="grid g3">
+<div class="card"><h3>No approval step</h3><p>It asks what is still open, then goes on. There is no spec to sign off before the code.</p></div>
+<div class="card"><h3>Never pushes or opens a PR</h3><p>Publishing your work is your call.</p></div>
+<div class="card"><h3>Touches Git only if you let it</h3><p>In <code>es-init</code> you choose: the agent creates branches and commits, or nothing in Git is touched.</p></div>
+</div>
+</div>
+</section>
+
+<section id="values">
+<div class="wrap">
+<h2>Four values</h2>
+<p class="sub">A measure for the agent to think with, in this order.</p>
+<div class="grid g2 groups">
+<div class="group">
+<h3>First: is it right?</h3>
+<div class="grid pair">
+<div class="card"><h4>Efficient</h4><p>Does it solve the problem?</p></div>
+<div class="card"><h4>Effective</h4><p>Does it match the initial need?</p></div>
+</div>
+</div>
+<div class="group">
+<h3>Only then: what does it cost?</h3>
+<div class="grid pair">
+<div class="card"><h4>Agile</h4><p>Is there a faster way?</p></div>
+<div class="card"><h4>Economical</h4><p>Is it more than needed?</p></div>
+</div>
+</div>
+</div>
 </div>
 </section>
 
 <section id="when">
-<h2>When to use what</h2>
-<ul>
-<li><b>Small delivery:</b> run <code>es-spec</code> and <code>es-code</code> in the same session.</li>
-<li><b>Large delivery:</b> run them in separate sessions.</li>
-</ul>
-</section>
-
-<section id="git">
-<h2>Git</h2>
-<p>In <code>es-init</code> you choose who handles Git:</p>
-<ul>
-<li><b>The agent:</b> it creates branches and commits. It never pushes or opens a pull request.</li>
-<li><b>You:</b> nothing in Git is touched.</li>
-</ul>
-<p><b>Protected default branch?</b> Update it, create a new branch from it and run <code>es-verify all</code> there. With documentation turned on, the documents go in by pull request.</p>
-</section>
-
-<section id="values">
-<h2>Values</h2>
-<p>First, is it right? <b>Efficient:</b> does it solve the problem? <b>Effective:</b> does it match the initial need?</p>
-<p>Only then, what does it cost? <b>Agile:</b> is there a faster way? <b>Economical:</b> is it more than needed?</p>
+<div class="wrap">
+<h2>Sessions and protected branches</h2>
+<div class="grid g3">
+<div class="card"><h3>Small delivery</h3><p>Run <code>es-spec</code> and <code>es-code</code> in the same session.</p></div>
+<div class="card"><h3>Large delivery</h3><p>Run them in separate sessions.</p></div>
+<div class="card"><h3>Protected default branch</h3><p>Update it, create a new branch from it and run <code>es-verify all</code> there. With documentation on, the documents go in by pull request.</p></div>
+</div>
+</div>
 </section>
 </main>
+
 <footer>
 <div class="wrap">MIT license · <a href="https://github.com/paulobezerra/easy-spec">github.com/paulobezerra/easy-spec</a></div>
 </footer>
+<script>
+document.getElementById("copy").addEventListener("click", function () {
+  var button = this, code = document.getElementById("cmd");
+  function done(text) { button.textContent = text; setTimeout(function () { button.textContent = "Copy"; }, 1600); }
+  function select() {
+    var range = document.createRange(); range.selectNodeContents(code);
+    var selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    done("Selected");
+  }
+  if (!navigator.clipboard) return select();
+  navigator.clipboard.writeText(code.textContent).then(function () { done("Copied"); }, select);
+});
+</script>
 </body>
 </html>
