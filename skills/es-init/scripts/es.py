@@ -593,13 +593,15 @@ def make_commit(root, kind, item_id, message, files, footers=()):
             raise Fail("Name the files to commit. Copy:\n  " + call("commit"))
     problems, pending = check_before_commit(root, item_id, files)
     note = f" PENDING: {', '.join(pending)}." if pending else ""
+    spec_of = [Path(f).parent.name for f in files if Path(f).name == "spec.md" and ".es" in Path(f).parts]
+    after = f" Next step: es-code {item_id or spec_of[0]}" if kind == "docs" and spec_of else ""
     if problems:
         return {"commit": None, "action": "none", "errors": problems, "pending": pending,
                 "message": "\n".join(["Nothing was committed. Fix these and run it again:",
                                       *[render(p) for p in problems]])}
     if owner == "user":
         return {"commit": None, "action": "none", "pending": pending,
-                "message": "Structure OK. Git belongs to the user; nothing was committed." + note}
+                "message": "Structure OK. Git belongs to the user; nothing was committed." + note + after}
     wanted, skipped = [], []
     for name in files:
         path = Path(name) if Path(name).is_absolute() else root / name
@@ -623,7 +625,7 @@ def make_commit(root, kind, item_id, message, files, footers=()):
     if skipped:
         note += f" Ignored, never committed: {', '.join(skipped)}."
     return {"commit": sha, "action": "committed", "files": wanted, "pending": pending,
-            "message": f"{sha} {subject}{note}"}
+            "message": f"{sha} {subject}{note}{after}"}
 
 
 # ---------------------------------------------------------------- IDs and backlog
@@ -795,7 +797,7 @@ def new_spec(root, options):
     text = template("spec").replace("<ID>", item_id).replace("<title>", title)
     data = {"id": item_id, "file": create(root, path, text), "branch": branch and branch["branch"]}
     data["message"] = (f"Created {data['file']} ({item_id})" +
-                       (f". {branch['message']}" if branch else "") + " Fill it in, then commit.")
+                       (f". {branch['message']}" if branch else "."))
     return data
 
 
@@ -833,7 +835,7 @@ def start(root, item_id):
         parts.append(f"--- {rel(root, record)} ---\n{read(root, record).strip()}")
     parts += [render(p) for p in problems]
     if used:
-        parts.append(f"Next: python3 {sys.argv[0]} code {' '.join(used)} cleanup")
+        parts.append(f"--- rules for {', '.join(used)} ---\n{context('code', [*used, 'cleanup']).strip()}")
     data = {"id": item_id, "branch": branch and branch["branch"], "spec": doc.name, "proofs": rel(root, record),
             "criteria": list(criteria), "types": used, "pending": pending, "errors": problems}
     return data, "\n\n".join(parts)
@@ -934,7 +936,10 @@ def run(argv):
         root = find_root(options.get("root"))
         if command == "new":
             data = new(root, params, options)
-            text = data.pop("message", None) or f"Created {data['file']}. Fill it in, then commit."
+            text = data.pop("message", None) or f"Created {data['file']}."
+            if params[0] in ("project", "spec"):
+                text += (" Write the whole file in one command (cat > file <<'EOF'), without reading it first:"
+                         f"\n\n{(root / data['file']).read_text(encoding='utf-8')}")
         elif command == "start" and len(params) == 1:
             data, text = start(root, params[0])
         elif command == "id" and len(params) == 1:

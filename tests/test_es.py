@@ -161,6 +161,11 @@ class Files(Base):
             (self.root / ".es/specs").unlink()
         self.assertEqual(self.make_spec("--id", "../../x")[1]["file"], ".es/specs/x/spec.md")
 
+    def test_new_prints_the_template_to_write_over(self):
+        out = self.es("new", "spec", "--type", "bug", "--title", "t").stdout
+        self.assertIn("## Acceptance criteria", out)
+        self.assertIn("without reading it first", out)
+
     def test_start_creates_the_record_and_shows_the_spec(self):
         self.write(".es/project.md", PROJECT.format(git="user"))
         self.spec()
@@ -168,7 +173,7 @@ class Files(Base):
         self.assertEqual((code, data["criteria"], data["types"]), (0, ["C01", "C02"], ["api", "unit"]))
         self.proofs("- C01: command true -> 0", "- C02: PENDING")
         shown = self.es("start", "SPC-001").stdout
-        for expected in ("## Acceptance criteria", "- C01: command true", "code api unit cleanup"):
+        for expected in ("## Acceptance criteria", "- C01: command true", "## unit", "## api", "## cleanup"):
             self.assertIn(expected, shown)
 
 
@@ -470,6 +475,13 @@ class Git(Base):
         self.commit("b.txt", kind="chore", item_id=None, message="set up easy-spec")
         self.assertEqual(self.git("log", "-1", "--format=%s"), "chore: set up easy-spec")
         self.assertEqual(self.commit("b.txt", kind="nope")[0], 1)
+
+    def test_committing_a_spec_shows_the_next_step(self):
+        self.repo()
+        self.spec("A-1")
+        code, data = self.js("commit", "--type", "docs", "--id", "A-1", "--message", "add spec",
+                             ".es/specs/A-1/spec.md")
+        self.assertIn("Next step: es-code A-1", data["message"])
 
     def test_commit_checks_the_structure_first(self):
         self.repo()
