@@ -593,6 +593,8 @@ def parse_proofs(root, path, criteria):
         if not match:
             continue
         name, proof = code(match.group(1)), match.group(2).strip()
+        if not proof.strip("` "):
+            proof = ""
         if name in proofs:
             doc.add(number, f"{name} appears twice.", "Keep one line per criterion.")
         proofs[name] = proof
@@ -1026,7 +1028,7 @@ def write_lines(root, path, values):
             if where < len(lines) and lines[where].strip():
                 block.append(end)
         if where and not lines[where - 1].endswith(("\n", "\r")):
-            lines[where - 1] += end
+            block.insert(0, end)  # not on the line itself, which may be replaced below
         if not where and lines and lines[0].startswith("\ufeff"):
             lines[0], block[0] = lines[0][1:], "\ufeff" + block[0]
         changes.append((where, 0, block))

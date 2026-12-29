@@ -1093,6 +1093,29 @@ class Verify(Base):
             code, data = self.js("verify", "FUN-1")
             self.assertEqual((code, len(data["errors"]), data["errors"][0]["line"]), (1, 1, 3), (proof, data))
 
+    def test_doc_on_a_document_without_a_final_newline(self):
+        self.repo()
+        self.spec("SPC-001")
+        self.write("src/a.py", "x\n")
+        for end in ("\n", "\r\n"):
+            path = self.write("docs/x.md", f"# X{end}{end}Specs: SPC-001")
+            self.assertEqual(self.es("doc", "docs/x.md", "src/a.py").returncode, 0)
+            self.assertEqual(path.read_bytes().decode().splitlines(), ["# X", "", "Specs: SPC-001", "Files: src/a.py"])
+
+    def test_empty_proof_is_no_proof(self):
+        self.repo()
+        head = self.git("rev-parse", "HEAD")
+        record = ".es/specs/FUN-1/proofs.md"
+        for empty in ("", "``", "` `"):
+            self.proof_project(f"- C01: {empty}", "- C02: command true", types=("unit", "command"))
+            for args in (("check", "FUN-1"), ("verify", "FUN-1"),
+                         ("commit", "--type", "feat", "--message", "m", record)):
+                code, data = self.js(*args)
+                self.assertEqual(code, 1, (empty, args))
+                self.assertEqual([(e["file"], e["line"], e["message"]) for e in data["errors"]],
+                                 [(record, 3, "C01 has no proof.")], (empty, args))
+            self.assertEqual(self.git("rev-parse", "HEAD"), head)
+
     def test_next_step_after_each_commit(self):
         self.repo()
         self.spec()
