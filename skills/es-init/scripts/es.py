@@ -320,7 +320,7 @@ def check_project(root):
 
 
 def proof_types():
-    return (TEXTS / "proof-types.txt").read_text(encoding="utf-8").split()
+    return topics("code")
 
 
 def references(letter, text):
@@ -751,10 +751,7 @@ def context(command, names):
     unknown = [n for n in names if n not in own and n not in extra]
     missing = command != "help" and not any(n in own for n in names)
     if not names or unknown or missing:
-        if command != "help" and not own:
-            head = f"This skill does not carry '{command}'. Use the es-{command} skill."
-        else:
-            head = f"Unknown: {', '.join(unknown)}." if unknown else "Say what you need."
+        head = f"Unknown: {', '.join(unknown)}." if unknown else "Say what you need."
         raise Fail("\n".join([head, *valid, f"Copy: {call(command)}", DOUBT_ORDER]))
     files = [] if command == "help" else [TEXTS / command / "base.md"]
     for name in dict.fromkeys(names):

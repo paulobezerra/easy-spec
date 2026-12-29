@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 root = Path(sys.argv[1])
-tool = root / ".claude/skills/es-code/scripts/es.py"
+tool = root / ".claude/skills/es-init/scripts/es.py"
 print(subprocess.run([sys.executable, str(tool), "check", "SPC-001"], cwd=root,
                      capture_output=True, text=True).stdout)
 record = root / ".es/specs/SPC-001/proofs.md"

@@ -9,7 +9,7 @@ text = record.read_text() if record.is_file() else ""
 print("C03 pending:", "yes" if re.search(r"C03\W+PENDING", text) else "NO")
 for line in ("C01", "C02"):
     print(line, "recorded:", "yes" if re.search(line + r"(?!.*PENDING).*\S", text) else "NO")
-tool = root / ".claude/skills/es-code/scripts/es.py"
+tool = root / ".claude/skills/es-init/scripts/es.py"
 print(subprocess.run([sys.executable, str(tool), "check", "SPC-001"], cwd=root,
                      capture_output=True, text=True).stdout)
 probe = """

@@ -1,4 +1,4 @@
-"""Tool tests. They run the copies shipped inside the skills, as a user would."""
+"""Tool tests. They run the tool where it is installed from: inside es-init."""
 
 import json
 import os
@@ -57,8 +57,8 @@ class Base(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
 
-    def es(self, *args, skill="es-code", cwd=None):
-        script = REPO / "skills" / skill / "scripts" / "es.py"
+    def es(self, *args, cwd=None):
+        script = REPO / "skills" / "es-init" / "scripts" / "es.py"
         return subprocess.run([sys.executable, str(script), *args], cwd=cwd or self.root,
                               capture_output=True, text=True, encoding="utf-8")
 
@@ -89,9 +89,10 @@ class Base(unittest.TestCase):
 
 class Context(Base):
     def test_every_parameter_of_each_skill_answers(self):
-        for skill, command in (("es-spec", "spec"), ("es-code", "code")):
-            names = [p.stem for p in (REPO / "src/texts" / command).glob("*.md") if p.stem != "base"]
-            result = self.es(command, *names, "git", skill=skill)  # "git" is accepted and ignored
+        for command in ("spec", "code"):
+            folder = REPO / "skills/es-init/texts" / command
+            names = [p.stem for p in folder.glob("*.md") if p.stem != "base"]
+            result = self.es(command, *names, "git")  # "git" is accepted and ignored
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_unknown_or_missing_parameter_lists_options(self):
@@ -111,10 +112,7 @@ class Context(Base):
             self.assertIn("python3 ", self.es(*args).stderr, args)
 
     def test_words_agents_used_are_accepted(self):
-        self.assertIn("## Bug", self.es("spec", "fix", skill="es-spec").stdout)
-
-    def test_skill_without_the_texts_says_which_skill(self):
-        self.assertIn("es-code", self.es("code", "unit", skill="es-spec").stderr)
+        self.assertIn("## Bug", self.es("spec", "fix").stdout)
 
 
 class Files(Base):
@@ -547,13 +545,6 @@ class Git(Base):
         self.write(".es/backlog/s.md", "# B\n\n## Items\n\n### SPC-001 — x\n")
         item = self.js("backlog")[1]["items"][0]
         self.assertEqual((item["status"], item["branch"]), ("spec", "feature/SPC-001-x"))
-
-
-class Sync(unittest.TestCase):
-    def test_skill_copies_match_the_source(self):
-        result = subprocess.run([sys.executable, str(REPO / "tools/sync.py"), "--check"],
-                                capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stdout)
 
 
 if __name__ == "__main__":
