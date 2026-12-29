@@ -173,6 +173,7 @@ class Files(Base):
         shown = self.es("start", "SPC-001").stdout
         for expected in ("## Acceptance criteria", "- C01: command true", "## unit", "## api", "## cleanup"):
             self.assertIn(expected, shown)
+        self.assertTrue(shown.strip().endswith("Next: implement it now, then write proofs.md and commit."))
 
 
 class Check(Base):

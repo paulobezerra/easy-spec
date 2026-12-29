@@ -833,6 +833,8 @@ def start(root, item_id):
     parts += [render(p) for p in problems]
     if used:
         parts.append(f"--- rules for {', '.join(used)} ---\n{context('code', [*used, 'cleanup']).strip()}")
+    if pending and not problems:
+        parts.append("Next: implement it now, then write proofs.md and commit.")
     data = {"id": item_id, "branch": branch and branch["branch"], "spec": doc.name, "proofs": rel(root, record),
             "criteria": list(criteria), "types": used, "pending": pending, "errors": problems}
     return data, "\n\n".join(parts)
