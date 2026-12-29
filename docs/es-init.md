@@ -1,0 +1,35 @@
+# es-init
+
+Specs: SPC-001
+Files: skills/es-init/SKILL.md, skills/es-init/templates/project.md, skills/es-init/scripts/es.py, tests/test_es.py, README.md
+
+## Purpose
+For whoever sets up easy-spec in a project: `es-init` writes `.es/project.md`, which the agents read, and `.es/config.env`, the values the tool decides by.
+
+## Behavior
+
+### Installation
+`npx skills add paulobezerra/easy-spec --skill '*'`. The whole set is needed: the only copy of the tool is in `es-init`.
+
+### Setup
+The agent finds in the project what it is and which commands it has, asks only what the project does not settle, writes both files, commits them and says where each item came from. The other skills offer to run it when the project is not set up.
+
+### Configuration
+`.es/config.env` is versioned, holds no secret and has one `KEY=value` line per key. Blank lines are ignored.
+
+| Key | Values | Decides |
+|---|---|---|
+| `GIT` | `agent`, `user` | Whether the tool creates branches and commits |
+| `BASE_BRANCH` | A local branch name, without spaces, not starting with `-` or `origin/` | Where branches start and what `es-verify` compares with |
+| `VERIFY_DOCS` | `yes`, `no` | Whether `es-verify` writes documents (see `es-verify.md`) |
+| `ARTIFACT_LANGUAGE` | `en`, `pt-BR` | Language of everything recorded in the project |
+
+- All four keys are required. A missing or unknown key, a repeated one, an invalid value or any other line is an error that stops the steps that use the values.
+- `config` shows the values; `config KEY=value...` writes them, and writes nothing unless all four end up valid. Writing over a broken file rewrites it with the four keys only.
+- `check .es/config.env` reports each problem with its line and fix.
+- Agents never open or edit the file: the steps of the tool give the values.
+
+Section headings, key names, Conventional Commits types and `PENDING` are in English whatever the language.
+
+### Project file
+`new project` creates `.es/project.md` from a template, only with a valid `config.env`, and never over an existing file. Its sections, all required, are Context, Practices, Checks and Test requirements.
