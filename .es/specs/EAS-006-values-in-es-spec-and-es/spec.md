@@ -17,7 +17,8 @@ Without a proof run: the effect on the agent, that is, going on silently with th
 Files:
 - `skills/es-init/texts/spec/base.md`: printed by `es.py spec <type>...`, the context of es-spec. Its `## Doubts` section already says "a preference written nowhere is a question"; the new rule on two right solutions must not contradict it.
 - `skills/es-init/texts/verify/base.md`: printed by `es.py verify`, the context of es-verify. Its `## Report` section asks to find every problem and to include those the tool found, and `## Text of a document` calls an unhandled failure a defect; both must agree with the filter.
-- `skills/es-init/texts/code/`, `texts/order/`: printed to es-code; read to confirm they get nothing.
+- `skills/es-init/texts/order/general.md`: printed to es-code for a `general` task. It already names the four values with another meaning, about the order of work, so C03 fails today. It keeps the same guidance on the order, without those names.
+- `skills/es-init/texts/code/` and the other files of `texts/order/`: printed to es-code; none of them names the values.
 - `skills/es-init/scripts/es.py`: only joins the texts (`context` and `verify`); no change needed.
 - `tests/test_es.py`: 83 tests pass today.
 
@@ -31,6 +32,7 @@ Viability, run on 2026-12-29: `spec improvement`, `verify` and `code unit comman
 ## Tasks
 - T01 [no-code] (C01, C03): add the values and the es-spec rules to the spec text
 - T02 [no-code] (C02, C03): add the values and the real use filter to the verify text
+- T03 [no-code] (C03): rewrite the general order text with the same guidance on the order, without the value names
 
 ## Waves
-1. T01, T02
+1. T01, T02, T03
