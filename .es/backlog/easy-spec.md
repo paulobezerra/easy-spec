@@ -1,0 +1,53 @@
+# Backlog: easy-spec
+
+<!-- One item per level-3 heading: ID, a dash, title. Free text below it. -->
+
+## Items
+
+### EAS-001 — Fewer proofs and titled spec folders in es-spec
+
+Two adjustments to es-spec.
+
+**Fewer proofs.** Specs come out with too many proofs: SPC-001 was born with 19 criteria and SPC-002 with 18, and both were cut by hand.
+
+**Titled spec folders.** The spec folder carries the title, in the same pattern as the branch: `.es/specs/<ID>-<title>/`. With only the ID, one has to open them one by one.
+
+Rules: Prove what would do damage if it broke, with the smallest number of runs. A criterion that repeats another, or that the project checks already cover, does not go in. Calls still receive only the ID. Similar IDs are not mistaken for one another. The current folders are renamed.
+
+### EAS-002 — es-verify skill with documentation
+
+A new skill, es-verify, that verifies what was built and documents it in `docs/`.
+
+Rules:
+- It is static: it reads and compares.
+- The tool decides the scope: on another branch, only what changed relative to the base; on the base, the whole project.
+- The documentation in `docs/` outranks the spec, and an already documented spec is ignored. Each document lists in one line the IDs of the specs it covers.
+- For a spec without documentation, it checks that the code does what each criterion says, and that the proof exists, is of the requested type and compares against the spec's value.
+- With documentation turned off, it uses the specs in scope; where they diverge, the newest wins.
+- For what is already documented, a difference explained by a new spec updates the document; an unexplained one is a problem, and the document does not change.
+- It also points out behavior nobody asked for.
+- It reports a problem only with the file, the line and the case where it goes wrong.
+- It does not fix: it points to `es-code <ID>`. The result goes only in the answer.
+- With documentation on and no open problem, it writes one file per feature, with the current behavior checked in the code, in the format the project already uses, if there is one.
+- With `VERIFY_ON_COMMIT=yes`, es-code calls it before the commit, fixes what the spec defines, repeats only the affected proofs and commits together with the documentation, without verifying everything again.
+- With `VERIFY_ON_COMMIT=no`, after the code commit the tool points to `es-verify <ID>`.
+- At the end of this item, this project goes back to `VERIFY_ON_COMMIT=yes`.
+
+Limits: It does not edit code, start the application or repeat tests. No style opinions.
+
+### EAS-003 — Benchmark with three tools and models
+
+Today the benchmark runs only with Claude Haiku. It compares Codex and Antigravity again as well, as in the measurement of 28/12, which is in sdlc-lite, on the branch `feature/014-end-to-end-measurement`, with the models `claude-haiku-5-5`, `gpt-6-luna` and `gemini-4-hydrogen-medium`.
+
+Rules: The models live in a benchmark configuration, not written in the code or in a project rule. It measures the complete flow, es-verify included. The delivery is to leave it ready and say how many runs it takes.
+Limits: It runs only when the user orders it.
+Depends on: EAS-002
+
+### EAS-004 — README, site and license
+
+A README, a public page and a license for the project.
+
+Rules: The README says what the project is, how to install the set, the flow from backlog to verify and the benchmark numbers. The public page is `site/index.html`, following the example of the sdlc-lite one, published by GitHub Actions.
+Limits: `docs/` is left to es-verify.
+Depends on: EAS-002, EAS-003
+Missing: Which license; not chosen yet.
