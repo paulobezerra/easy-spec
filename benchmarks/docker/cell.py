@@ -5,9 +5,7 @@ import json, os, pathlib, re, shutil, signal, subprocess, sys, time
 
 scenario, flow, cli = sys.argv[1:4]
 MODEL = json.loads(pathlib.Path('/bench/config.json').read_text())[cli]
-# Only a simulated run sets these variables; run.py refuses them in a real one.
-LIMIT = float(os.environ.get('BENCH_LIMIT', 600))
-VERIFY_LIMIT = float(os.environ.get('BENCH_VERIFY_LIMIT', 300))
+LIMIT, VERIFY_LIMIT = 600, 300
 # The fixed reply to a step that delivered nothing: the 2026-12-28 competitors had none.
 MAX_REPLIES = 2 if flow == 'plan-mode' else 0
 SKILLS = '.claude/skills' if cli == 'claude' else '.agents/skills'

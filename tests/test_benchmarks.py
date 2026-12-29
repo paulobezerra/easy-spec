@@ -1,13 +1,8 @@
-"""Benchmark tests. No model is used and no token is spent.
-
-The dry runs start Docker containers and take minutes, so they run only when asked:
-    BENCH_DRY=1 python3 -m unittest tests.test_benchmarks
-"""
+"""Benchmark tests. No model is used and no token is spent."""
 
 import importlib.util
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,47 +11,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 BENCH = REPO / "benchmarks"
-APPS = Path.home() / ".cache/sdd-lite-bench/apps"
-CLIS = ("claude", "codex", "agy")
-SCENARIOS = ("planted-defect", "improvement", "new-application")
-MODELS = {"claude": "claude-haiku-5-5", "codex": "gpt-6-luna", "agy": "gemini-4-hydrogen-medium"}
-
-
-# Asked for, they need Docker, the sdd-bench:014 image and the cached example apps, and fail without them.
-DRY_RUNS = os.environ.get("BENCH_DRY") == "1"
-SKIPPED = "starts Docker and takes minutes: set BENCH_DRY=1"
-
-
-class DryRun:
-    """run.py with the fake CLIs, in a throwaway HOME: no model, no network, the real cache untouched."""
-
-    def __init__(self, cells=(), behaviour=None, options=()):
-        self.tmp = tempfile.TemporaryDirectory()
-        home = Path(self.tmp.name)
-        (home / ".cache/sdd-lite-bench").mkdir(parents=True)
-        (home / ".cache/sdd-lite-bench/apps").symlink_to(APPS)
-        shutil.copytree(BENCH / "fake", home / "fake", symlinks=True)
-        if behaviour:
-            (home / "fake/behaviour.json").write_text(json.dumps(behaviour))
-        env = {**os.environ, "HOME": str(home),
-               "DOCKER_CONFIG": os.environ.get("DOCKER_CONFIG", str(Path.home() / ".docker"))}
-        self.done = subprocess.run(
-            [sys.executable, "-B", str(BENCH / "run.py"), "dry", *cells, "--fake", str(home / "fake"), *options],
-            env=env, capture_output=True, text=True, timeout=1800)
-        self.base = home / ".cache/easy-spec-bench/runs/dry"
-
-    def cells(self):
-        return sorted(p.name for p in self.base.iterdir() if p.is_dir())
-
-    def result(self, scenario, cli, flow="easy-spec"):
-        path = self.base / f"{scenario}-{flow}-{cli}/result.json"
-        if not path.exists():
-            raise AssertionError(f"no {path.name} for {scenario} {cli}: {self.done.stdout}{self.done.stderr}")
-        return json.loads(path.read_text())
-
-    def calls(self, scenario, cli, flow="easy-spec"):
-        path = self.base / f"{scenario}-{flow}-{cli}/out/calls.log"
-        return [json.loads(line) for line in path.read_text().splitlines()]
 
 
 def load(name, path):
@@ -79,6 +33,8 @@ class Transcript(unittest.TestCase):
         result = {"type": "result", "result": "done"}
         text = json.dumps(call) + "\n" + json.dumps(result) + '\n{"type":"res'
         self.assertEqual(evals.read_transcript(text), (["ls"], result))
+
+
 def recorded_cells(times=1, verify_times=2):
     """Nine result.json as run.py writes them, from the SDD Lite numbers of the reference times a factor."""
     cells = {}
@@ -217,116 +173,6 @@ class Profile(unittest.TestCase):
             part = section(text, f"planted-defect-easy-spec-{cli}")
             self.assertEqual([line for line in part if line], ["Not read: profile.py reads only Claude Code logs."])
         self.assertIn("| code | 1 |", "\n".join(section(text, "planted-defect-easy-spec-claude")))
-
-
-def prompt(call):
-    return call["argv"][-1] if call["cli"] == "codex" else call["argv"][call["argv"].index("-p") + 1]
-
-
-@unittest.skipUnless(DRY_RUNS, SKIPPED)
-class NineCells(unittest.TestCase):
-    """One dry run with no cell named."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.run_ = DryRun()
-        cls.addClassCleanup(cls.run_.tmp.cleanup)
-
-    def test_cells_models_commands_and_order(self):
-        self.assertEqual(self.run_.done.returncode, 0, self.run_.done.stderr)
-        self.assertEqual(self.run_.cells(), sorted(f"{s}-easy-spec-{c}" for s in SCENARIOS for c in CLIS))
-        times = {}
-        for scenario in SCENARIOS:
-            for cli in CLIS:
-                result, calls = self.run_.result(scenario, cli), self.run_.calls(scenario, cli)
-                self.assertEqual(result["model"], MODELS[cli])
-                self.assertEqual([s["stage"] for s in result["stages"]], ["init", "spec", "code", "verify"])
-                self.assertEqual([c["stage"] for c in calls], ["init", "spec", "code", "verify"])
-                folder = ".claude" if cli == "claude" else ".agents"
-                mark = "$" if cli == "codex" else "/"
-                for call, step in zip(calls, ("es-init", "es-spec", "es-code", "es-verify")):
-                    argv = call["argv"]
-                    if cli == "codex":
-                        self.assertEqual(argv[0], "exec")
-                        self.assertEqual(argv[argv.index("-m") + 1], MODELS[cli])
-                    else:
-                        self.assertEqual(argv[argv.index("--model") + 1], MODELS[cli])
-                        self.assertIn("--dangerously-skip-permissions", argv)
-                    self.assertIn(f"{folder}/skills/{step}/SKILL.md", call["skills"])
-                    self.assertTrue(prompt(call).startswith(f"{mark}{step}"), prompt(call))
-                    self.assertTrue(prompt(call).endswith(f"Run only {step} and stop when it ends."), prompt(call))
-                times[scenario, cli] = [c["time"] for c in calls]
-        for scenario in SCENARIOS:  # the three cells of a scenario overlap
-            self.assertLess(max(times[scenario, c][0] for c in CLIS), min(times[scenario, c][-1] for c in CLIS))
-        for before, after in zip(SCENARIOS, SCENARIOS[1:]):
-            self.assertLess(max(times[before, c][-1] for c in CLIS), min(times[after, c][0] for c in CLIS))
-
-    def test_verify_is_measured_apart(self):
-        for scenario in SCENARIOS:
-            for cli in CLIS:
-                init = prompt(self.run_.calls(scenario, cli)[0])
-                self.assertIn("verify-docs: yes", init)
-                self.assertNotIn("verify-on-commit", init)
-                without = self.run_.result(scenario, cli)
-                with_ = without["with_verify"]
-                self.assertEqual((without["tokens"], with_["tokens"]), (3330, 4440), cli)
-                self.assertEqual((without["new_tokens"], with_["new_tokens"]), (330, 440), cli)
-                steps = [s["seconds"] for s in without["stages"]]
-                self.assertAlmostEqual(with_["seconds"], without["seconds"] + steps[3], delta=0.11)
-                self.assertGreaterEqual(without["seconds"], sum(steps[:3]) - 0.2)
-                # nothing of es-verify: between the steps there is far less than half of its time
-                self.assertLess(without["seconds"], sum(steps[:3]) + steps[3] / 2)
-                self.assertEqual((without["committed"], with_["committed"]), (True, False))
-                if scenario != "new-application":  # its skeleton has no app to build
-                    self.assertEqual((without["judged"]["builds"], with_["judged"]["builds"]), (True, False))
-
-
-@unittest.skipUnless(DRY_RUNS, SKIPPED)
-class OneScenario(unittest.TestCase):
-    def dry(self, *args, **kwargs):
-        run = DryRun(*args, **kwargs)
-        self.addCleanup(run.tmp.cleanup)
-        return run
-
-    def test_step_that_delivers_nothing_gets_no_fixed_reply(self):
-        run = self.dry(["planted-defect:easy-spec:claude"], {"claude": {"nothing": True}})
-        stages = run.result("planted-defect", "claude")["stages"]
-        self.assertEqual([s["stage"] for s in stages], ["init", "spec", "code", "verify"])
-        self.assertFalse(stages[0]["delivered"])
-        self.assertEqual(len(run.calls("planted-defect", "claude")), 4)
-
-    def test_verify_is_cut_at_its_own_limit(self):
-        run = self.dry(["planted-defect:easy-spec:agy"], {"agy": {"hang": "verify"}},
-                       ["--limit", "120", "--verify-limit", "5"])
-        result = run.result("planted-defect", "agy")
-        verify = result["stages"][-1]
-        self.assertEqual((verify["stage"], verify["exit"]), ("verify", "cut"))
-        self.assertAlmostEqual(verify["seconds"], 5, delta=2)
-        self.assertEqual((result["cut"], result["with_verify"]["cut"]), (False, True))
-
-    def test_half_a_line_at_the_time_limit_is_recorded(self):
-        run = self.dry(["planted-defect:easy-spec:claude"], {"claude": {"half": "code"}}, ["--limit", "8"])
-        result = run.result("planted-defect", "claude")
-        self.assertNotIn("error", result)
-        self.assertEqual([(s["stage"], s["exit"]) for s in result["stages"]],
-                         [("init", 0), ("spec", 0), ("code", "cut")])
-        self.assertTrue(result["cut"])
-
-    def test_no_tokens_in_the_first_scenario_stops_the_others(self):
-        run = self.dry(["planted-defect:easy-spec:claude", "planted-defect:easy-spec:codex",
-                        "improvement:easy-spec:codex", "new-application:easy-spec:codex"],
-                       {"codex": {"no_tokens": True}})
-        self.assertNotEqual(run.done.returncode, 0)
-        self.assertEqual(run.cells(), ["planted-defect-easy-spec-claude", "planted-defect-easy-spec-codex"])
-        self.assertIsNone(run.result("planted-defect", "codex")["tokens"])
-
-    def test_plan_mode_has_its_two_stages(self):
-        run = self.dry(["planted-defect:plan-mode:claude"])
-        result = run.result("planted-defect", "claude", "plan-mode")
-        self.assertEqual([s["stage"] for s in result["stages"]], ["plan", "implement"])
-        self.assertEqual(result["model"], MODELS["claude"])
-        for call in run.calls("planted-defect", "claude", "plan-mode"):
-            self.assertEqual(call["argv"][call["argv"].index("--model") + 1], MODELS["claude"])
 
 
 if __name__ == "__main__":

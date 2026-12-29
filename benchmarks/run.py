@@ -3,8 +3,6 @@
 Usage: run.py <label> [<scenario>:<flow>:<cli> ...]; with no cell named, easy-spec runs on the three
 scenarios with claude, codex and agy (9 cells). flow is easy-spec or plan-mode (claude only).
 The cells of one scenario run together, the scenarios one after another, from the cheapest.
---fake <dir> puts the executables claude, codex and agy of <dir> ahead of the real ones and cuts the network:
-no model is used. Only then can the limits be lowered, with --limit and --verify-limit.
 Logins are read from ~/.cache/sdd-lite-bench/<cli>-login; results go to ~/.cache/easy-spec-bench/runs/<label>/.
 """
 import argparse, json, pathlib, shutil, subprocess, sys
@@ -106,23 +104,16 @@ def cell(base, name, args):
                '-v', f'{HERE.parent / "skills"}:/skill:ro', '-e', 'HOME=/run/cell/home']
     if cli == 'claude':
         command += ['-e', 'CLAUDE_CONFIG_DIR=/run/cell/home/.claude', '-e', 'IS_SANDBOX=1']
-    if args.fake:
-        command += ['--network', 'none', '-v', f'{args.fake.resolve()}:/fake:ro', '-e',
-                    'PATH=/fake:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin']
-        for variable, value in (('BENCH_LIMIT', args.limit), ('BENCH_VERIFY_LIMIT', args.verify_limit)):
-            if value:
-                command += ['-e', f'{variable}={value}']
-    else:
-        for file in names:
-            source, target = CACHE / login / file, home / sub / file
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if source.is_dir():
-                shutil.copytree(source, target)
-            elif source.exists():
-                shutil.copy2(source, target)
-        proxy = f'http://easy-bench-proxy-{cli}:3128'
-        command += ['--network', f'easy-bench-net-{cli}', '-e', f'HTTPS_PROXY={proxy}', '-e', f'HTTP_PROXY={proxy}',
-                    '-e', f'https_proxy={proxy}', '-e', 'NO_PROXY=127.0.0.1,localhost']
+    for file in names:
+        source, target = CACHE / login / file, home / sub / file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_dir():
+            shutil.copytree(source, target)
+        elif source.exists():
+            shutil.copy2(source, target)
+    proxy = f'http://easy-bench-proxy-{cli}:3128'
+    command += ['--network', f'easy-bench-net-{cli}', '-e', f'HTTPS_PROXY={proxy}', '-e', f'HTTP_PROXY={proxy}',
+                '-e', f'https_proxy={proxy}', '-e', 'NO_PROXY=127.0.0.1,localhost']
     command += [IMAGE, 'python3', '-I', '/bench/docker/cell.py', scenario, flow, cli]
     # room for the 600 s of the flow, the 300 s of es-verify and the setup
     try:
@@ -133,8 +124,7 @@ def cell(base, name, args):
     (folder / 'container.log').write_text(done.stdout + done.stderr)
     # keep a refreshed login usable for the next run
     first, saved = home / sub / names[0], CACHE / login / names[0]
-    if (not args.fake and first.exists() and first.stat().st_size and saved.exists()
-            and first.read_bytes() != saved.read_bytes()):
+    if first.exists() and first.stat().st_size and saved.exists() and first.read_bytes() != saved.read_bytes():
         shutil.copy2(first, saved)
     shutil.rmtree(home / sub, ignore_errors=True)
     path = folder / 'out/record.json'
@@ -169,12 +159,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('label')
     parser.add_argument('cells', nargs='*')
-    parser.add_argument('--fake', type=pathlib.Path)
-    parser.add_argument('--limit', type=float)
-    parser.add_argument('--verify-limit', type=float)
-    args = parser.parse_args()
-    if not args.fake and (args.limit or args.verify_limit):
-        parser.error('the limits can be lowered only with --fake')
     cells = args.cells or [f'{s}:easy-spec:{c}' for s in ORDER for c in CLIS]
     for name in cells:
         parts = name.split(':')
@@ -186,7 +170,7 @@ def main():
     scenarios = [s for s in ORDER if any(c.startswith(s + ':') for c in cells)]
     for scenario in scenarios:
         materialize('improvement' if scenario != 'new-application' else scenario, RUNS / 'pristine' / scenario)
-    used = [] if args.fake else sorted({c.split(':')[2] for c in cells})
+    used = sorted({c.split(':')[2] for c in cells})
     try:
         for cli in used:
             network_up(cli)

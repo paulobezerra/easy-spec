@@ -30,9 +30,3 @@ Each cell goes to `~/.cache/easy-spec-bench/runs/<label>/<scenario>-<flow>-<cli>
 `python3 benchmarks/report.py <label>` prints, without any model, the `easy-spec` cells of the label beside the 2026-12-28 runs of the other three flows (kept in `reference-2026-12-28.json`): the conditions that differ, what was not measured, and the tables of runs and of paired ratios, without and with es-verify. When a step that ran logged no token total (a Codex step cut at a limit), the run's tokens are marked `(partial)` and left out of the token pairs; its seconds and tests still count.
 
 `python3 benchmarks/profile.py <label> [<cell> ...]` shows where turns and tokens went, using only the saved logs. It reads Claude Code logs only: a Codex or Antigravity cell is named as not read. Rounds are written up in `benchmarks/reports/`.
-
-### Simulated run
-`--fake benchmarks/fake` replaces the three CLIs, with no network, model or tokens; only then can the limits be lowered, with `--limit` and `--verify-limit`. `BENCH_DRY=1 python3 -m unittest tests.test_benchmarks` runs these (Docker, minutes); the project checks skip them.
-
-## Limits
-- A simulated run does not show that the saved logins still work, that each CLI follows the skills, or that the CLIs still write the log formats the fakes imitate.

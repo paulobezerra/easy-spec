@@ -7,7 +7,7 @@ Spec-driven development skills for coding agents, installed together with `npx s
 - `skills/es-spec`, `skills/es-code`, `skills/es-backlog`, `skills/es-verify`: only a `SKILL.md` that calls the tool in `es-init`.
 - `tests/test_es.py`: tool tests.
 - `evals/`: agent scenarios (`python3 evals/run.py <scenario> --model <model>`).
-- `benchmarks/`: comparison with other spec flows (`python3 benchmarks/run.py <label>`, then `report.py <label>`), rounds recorded in `benchmarks/reports/`. After changing how it runs, also `BENCH_DRY=1 python3 -m unittest tests.test_benchmarks` (Docker, minutes, no tokens).
+- `benchmarks/`: comparison with other spec flows (`python3 benchmarks/run.py <label>`, then `report.py <label>`), rounds recorded in `benchmarks/reports/`.
 
 ## Practices
 - The tool only joins ready-made texts and does mechanical work: it never judges a spec, searches or uses the network.

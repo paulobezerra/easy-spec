@@ -43,24 +43,3 @@ uses no tokens in the first scenario, the others are not started.
 The same 9 runs give two rows each. Without es-verify (comparable with the other flows), the
 workspace is judged as es-code left it. With es-verify, its time, tokens and changes are added.
 Each `result.json` holds the first at the top level and the second under `with_verify`.
-
-## Simulated run
-
-`fake/` stands in for the three CLIs: no model, no network, no tokens. Only here can the limits be
-lowered:
-
-```sh
-python3 benchmarks/run.py <label> --fake benchmarks/fake --limit 60 --verify-limit 5
-```
-
-It writes under `~/.cache/easy-spec-bench/runs/`; the tests use a throwaway `HOME`.
-
-The tests that do simulated runs take about 6 minutes, so the project checks skip them. Run them
-after changing `run.py`, `docker/` or `fake/`; they need Docker, the image and the example apps:
-
-```sh
-BENCH_DRY=1 python3 -m unittest tests.test_benchmarks
-```
-
-A simulated run does not show that the saved logins still work, that each CLI loads and follows the
-skills, or that the CLIs still write the log formats `fake/` imitates.
