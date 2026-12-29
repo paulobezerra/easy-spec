@@ -6,6 +6,7 @@ Standard library only.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -30,6 +31,8 @@ CALLS = {
     "id": 'id "Payments"',
     "check": "check SPC-001",
     "backlog": "backlog [front]",
+    "verify": "verify [SPC-001]",
+    "doc": "doc docs/late-fees.md [SPC-001 src/fees.py ...]",
 }
 
 # .es/config.env: the values the tool reads to decide. None means a local branch name.
@@ -53,6 +56,12 @@ CRITERION = re.compile(r"^(?:\*\*)?C(\d+)(?!\d)(?:\*\*)?\s*[:.—–-]?\s*(.*)$"
 TASK = re.compile(r"^(?:\[[ xX]?\]\s*)?(?:\*\*)?T(\d+)(?!\d)(?:\*\*)?(.*)$")
 ARROW = re.compile(r"->|→|=>")
 PENDING = re.compile(r"^\W*(PENDING|PENDENTE)\b", re.I)
+PROOF_LINE = re.compile(r"^\s*[-*]\s+(?:\*\*)?C(\d+)(?:\*\*)?\s*(?::|—|–)?(?:\*\*)?\s*(.*)$", re.I)
+# Proof types whose record starts with a file of the project and may name tests in it.
+TESTED = ("unit", "integration", "api", "ui", "migration")
+DOC_SUFFIXES = (".md", ".mdx", ".rst", ".txt", ".adoc")
+# The two lines of a document, in the order they are written.
+DOC_LINES = {"Specs": re.compile(r"^Specs:(.*)$"), "Files": re.compile(r"^Files:(.*)$")}
 # Conventional Branch prefixes (refactor/ is a common extension); any other spec type is a feature.
 BRANCH_PREFIX = {"new": "feature", "improvement": "feature", "general": "feature",
                  "bug": "bugfix", "no-code": "chore", "refactor": "refactor"}
@@ -578,14 +587,16 @@ def cited_file(proof):
 def parse_proofs(root, path, criteria):
     doc = Doc(root, path, "proofs")
     proofs, pending = {}, []
+    doc.proofs = {}  # {code: (line, proof)}
     for number, line in enumerate(doc.lines, 1):
-        match = re.match(r"^\s*[-*]\s+(?:\*\*)?C(\d+)(?:\*\*)?\s*(?::|—|–)?(?:\*\*)?\s*(.*)$", line, re.I)
+        match = PROOF_LINE.match(line)
         if not match:
             continue
         name, proof = code(match.group(1)), match.group(2).strip()
         if name in proofs:
             doc.add(number, f"{name} appears twice.", "Keep one line per criterion.")
         proofs[name] = proof
+        doc.proofs[name] = (number, proof)
         if not proof:
             doc.add(number, f"{name} has no proof.", "Write the proof or 'PENDING, reason'.")
         elif PENDING.match(proof):
@@ -756,7 +767,11 @@ def make_commit(root, kind, item_id, message, files, footers=()):
     note = f" PENDING: {', '.join(pending)}." if pending else ""
     owners = specs_in(root)
     spec_of = [owners.get(Path(f).parent.name, Path(f).parent.name) for f in files if Path(f).name == "spec.md" and ".es" in Path(f).parts]
-    after = f" Next step: es-code {item_id or spec_of[0]}" if kind == "docs" and spec_of else ""
+    proven = [owners.get(Path(f).parent.name, Path(f).parent.name) for f in files
+              if Path(f).name == "proofs.md" and ".es" in Path(f).parts]
+    after = f" Next step: es-code {item_id or spec_of[0]}" if kind == "docs" and spec_of and not proven else ""
+    if proven and values["VERIFY_ON_COMMIT"] == "no":
+        after = f" Next step: es-verify {item_id or proven[0]}"
     if problems:
         return {"commit": None, "action": "none", "errors": problems, "pending": pending,
                 "message": "\n".join(["Nothing was committed. Fix these and run it again:",
@@ -896,6 +911,453 @@ def backlog(root, front):
     return {"items": items, "errors": problems}, "\n".join(lines) or "No backlog items."
 
 
+# ---------------------------------------------------------------- documents in docs/
+
+def is_document(root, path):
+    return path.suffix.lower() in DOC_SUFFIXES and (root / "docs") in path.resolve().parents
+
+
+def file_entry(value):
+    """A file of a 'Files:' line or argument, as written from the project root."""
+    return unicodedata.normalize("NFC", Path(os.path.normpath(value)).as_posix())
+
+
+def project_file(root, name):
+    """The path from the project root of an existing file of the project, or None."""
+    path = Path(name) if Path(name).is_absolute() else root / name
+    try:
+        if not path.is_file() or root not in path.resolve().parents:
+            return None
+        return file_entry(Path(os.path.normpath(path)).relative_to(root))
+    except (OSError, ValueError):
+        return None
+
+
+def read_document(root, path):
+    """({"file", "title", "ids", "files"}, problems) of a document. A listed file that is
+    gone is a problem marked "gone": `doc` takes it out."""
+    name = rel(root, path)
+    visible = scan(read(root, path), name)[0]
+    title = next((line.lstrip("# ").strip() for line in visible if re.match(r"^ {0,3}#{1,6}\s+\S", line)), "")
+    problems, lists = [], {"Specs": [], "Files": []}
+
+    def add(line, message, fix, **more):
+        problems.append({"file": name, "line": line, "message": message, "fix": fix, **more})
+
+    for label, pattern in DOC_LINES.items():
+        found = [(n, m.group(1)) for n, line in enumerate(visible, 1) if (m := pattern.match(line))]
+        word = "ID" if label == "Specs" else "file"
+        for number, _ in found[1:]:
+            add(number, f"The '{label}:' line is repeated.", f"Keep one line with all the {word}s.")
+        for number, value in found[:1]:
+            seen = set()
+            for entry in (part.strip() for part in value.split(",")):
+                if not re.search(r"[A-Za-z0-9]" if label == "Specs" else r"\S", plain(entry) if label == "Specs" else entry):
+                    add(number, f"The '{label}:' line has an empty {word}.",
+                        "Write 'Specs: SPC-001, SPC-002'." if label == "Specs" else "Write 'Files: src/a.py, src/b.py'.")
+                    continue
+                key = folder_name(entry) if label == "Specs" else file_entry(entry)
+                if key in seen:
+                    add(number, f"{entry} is twice in the '{label}:' line.", f"Keep each {word} once.")
+                    continue
+                seen.add(key)
+                lists[label].append(entry if label == "Specs" else key)
+                if label == "Files" and not project_file(root, key):
+                    add(number, f"The listed file {entry} does not exist.",
+                        f"Take it out with: python3 {sys.argv[0]} doc {name}", gone=True)
+    return {"file": name, "title": title, "ids": lists["Specs"], "files": lists["Files"]}, problems
+
+
+def documents(root):
+    """The documents that have a 'Specs:' or 'Files:' line, and the problems of those lines."""
+    found, problems = [], []
+    for path in sorted((root / "docs").rglob("*")):
+        if not path.is_file() or not is_document(root, path):
+            continue
+        try:
+            document, broken = read_document(root, path)
+        except Fail as fail:
+            problems.append(fail.item)
+            continue
+        problems += broken
+        if document["ids"] or document["files"] or broken:
+            found.append(document)
+    return found, problems
+
+
+def write_lines(root, path, values):
+    """Set the 'Specs:' and 'Files:' lines of a document; no other line with text changes."""
+    data = path.read_bytes()
+    text = decode(data, rel(root, path))
+    lines = data.decode("utf-8").splitlines(keepends=True)
+    end = "\r\n" if b"\r\n" in data else "\n"
+    visible = scan(text, "")[0]
+
+    def position(label):
+        return next((n for n, seen in enumerate(visible) if DOC_LINES[label].match(seen.lstrip("\ufeff"))), None)
+
+    at = {label: position(label) for label in DOC_LINES}
+    new = {label: f"{label}: {', '.join(entries)}" for label, entries in values.items() if entries}
+    changes = []  # (index, lines taken out, lines put in), applied from the end
+    missing = []
+    for label in DOC_LINES:
+        if at[label] is None:
+            if label in new:
+                missing.append(label)
+            continue
+        ending = lines[at[label]][len(lines[at[label]].rstrip("\r\n")):]
+        bom = "\ufeff" if lines[at[label]].startswith("\ufeff") else ""
+        changes.append((at[label], 1, [bom + new[label] + ending] if label in new else []))
+    if missing:
+        block = [new[label] + end for label in missing]
+        if at["Specs"] is not None and missing == ["Files"]:
+            where = at["Specs"] + 1
+        elif at["Files"] is not None and missing == ["Specs"]:
+            where = at["Files"]
+        else:
+            front = 0  # after the frontmatter, then after the title if it comes first
+            if lines and lines[0].lstrip("\ufeff").strip() == "---":
+                front = next((n + 1 for n in range(1, len(lines)) if lines[n].strip() == "---"), 0)
+            first = next((n for n in range(front, len(visible)) if visible[n].strip()), None)
+            heading = first is not None and re.match(r"^\ufeff? {0,3}#{1,6}\s", visible[first])
+            where = first + 1 if heading else front
+            if where and lines[where - 1].strip():
+                block.insert(0, end)
+            if where < len(lines) and lines[where].strip():
+                block.append(end)
+        if where and not lines[where - 1].endswith(("\n", "\r")):
+            lines[where - 1] += end
+        if not where and lines and lines[0].startswith("\ufeff"):
+            lines[0], block[0] = lines[0][1:], "\ufeff" + block[0]
+        changes.append((where, 0, block))
+    for index, out, put in sorted(changes, key=lambda c: (c[0], c[1]), reverse=True):
+        lines[index:index + out] = put
+        if out and not put and 0 < index < len(lines) and not lines[index - 1].strip() and not lines[index].strip():
+            del lines[index]
+    path.write_bytes("".join(lines).encode("utf-8"))
+
+
+def add_to_document(root, name, args):
+    """Create the document or add to its lines, and take out the files that are gone."""
+    path = Path(name) if Path(name).is_absolute() else root / name
+    inside(root, path)
+    if not is_document(root, path):
+        raise Fail(f"'{name}' is not a document under docs/.",
+                   f"Use a {', '.join(DOC_SUFFIXES)} file in docs/. Copy: " + call("doc"))
+    exists = path.is_file()
+    old, problems = read_document(root, path) if exists else ({"ids": [], "files": []}, [])
+    broken = [p for p in problems if not p.get("gone")]
+    if broken:
+        raise Fail("\n".join(render(p) for p in broken))
+    ids, listed = list(old["ids"]), {folder_name(i) for i in old["ids"]}
+    files = [f for f in old["files"] if project_file(root, f)]
+    for arg in (a.strip() for a in args):
+        file = project_file(root, arg) if arg else None
+        if file and "," not in file and "\n" not in file:
+            if file not in files:
+                files.append(file)
+        elif folder_name(arg) not in listed:
+            if "," in arg or "\n" in arg or not spec_folder(root, arg):
+                raise Fail(f"'{arg}' is neither a file of the project nor an ID with a spec; nothing was written.",
+                           "Check it.")
+            listed.add(folder_name(arg))
+            ids.append(arg)
+    values = {"Specs": ids, "Files": files}
+    if not exists:
+        if not ids and not files:
+            raise Fail(f"Nothing to write in a new document. Copy: " + call("doc"))
+        return create(root, path, "".join(f"{label}: {', '.join(v)}\n" for label, v in values.items() if v))
+    if ids != old["ids"] or files != old["files"]:
+        write_lines(root, path, values)
+    return rel(root, path)
+
+
+def uncovered(root, covered):
+    """The files git tracks that no 'Files:' line lists, or None without git."""
+    try:
+        result = git(root, "ls-files", "-z")
+    except Fail:
+        return None
+    if result.returncode != 0:
+        return None
+    return [p for p in result.stdout.split("\0") if p and not record_file(p) and (root / p).is_file()
+            and unicodedata.normalize("NFC", p) not in covered]
+
+
+# ---------------------------------------------------------------- verify
+
+def spec_id(root, folder, name):
+    """The ID as the spec writes it (PROJ/12), where the folder name is adapted."""
+    text = (root / ".es" / "specs" / folder / "spec.md").read_bytes().decode("utf-8-sig", "replace")
+    for line in scan(text, "spec")[0]:
+        if match := re.match(r"^ {0,3}#\s+(\S.*)$", line):
+            title_id = SEPARATOR.split(match.group(1), maxsplit=1)[0].strip("*` ")
+            return title_id if re.search(r"[A-Za-z0-9]", title_id) and folder_name(title_id) == name else name
+    return name
+
+
+def carries(subject, item_id):
+    """Whether a commit subject names this whole ID: FUN-1 is in neither FUN-10 nor FUN-1-2."""
+    names = {re.escape(item_id), re.escape(folder_name(item_id))}
+    return bool(re.search(rf"(?<![A-Za-z0-9_])(?:{'|'.join(names)})(?![A-Za-z0-9_]|[-.][A-Za-z0-9])", subject))
+
+
+def paths_of(result):
+    return {line for line in result.stdout.splitlines() if line}
+
+
+def history(root, *args):
+    """[(time, subject, files)] of the commits, newest first; paths are relative to the project."""
+    result = git(root, "-c", "core.quotepath=off", "log", "--no-renames", "--relative", "--name-only",
+                 "--format=%x01%ct%x01%s", *args)
+    commits = []
+    for line in result.stdout.split("\n"):
+        if line.startswith("\x01"):
+            _, time, subject = line.split("\x01", 2)
+            commits.append((int(time), subject, []))
+        elif line and commits:
+            commits[-1][2].append(line)
+    return commits
+
+
+def uncommitted(root):
+    tracked = git(root, "-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "--relative", "HEAD")
+    others = git(root, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard")
+    return paths_of(tracked) | paths_of(others)
+
+
+def changed_from(root, base):
+    """What the current branch changed: committed since it left the base, uncommitted and untracked."""
+    if base not in local_branches(root):
+        raise Fail(f"The base branch '{base}' is not a local branch.",
+                   f"Create it, or set the right one: python3 {sys.argv[0]} config BASE_BRANCH=<name>")
+    fork = git(root, "merge-base", f"refs/heads/{base}", "HEAD").stdout.strip()
+    if not fork:
+        raise Fail(f"This branch has no commit in common with '{base}'.", "Verify one spec: " + call("verify"))
+    diff = git(root, "-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "--relative", fork)
+    return paths_of(diff) | uncommitted(root)
+
+
+def record_file(path):
+    return path.startswith((".es/", "docs/"))
+
+
+def tests_named(root, proof):
+    """[(file, name)] of the tests a proof line cites: 'file - a, b' or 'file::Class::test'."""
+    text = re.split(r"\s*(?:->|→|=>)", proof)[0].replace("`", "").strip()
+
+    def exists(token):
+        target = (root / token.lstrip("/")).resolve()
+        return target.is_file() and root in target.parents
+
+    match = re.match(r"^([^\s,;]+?)(?::\d+)*(::[^\s]+.*?)?(?:\s+[-—–]\s+(.*))?$", text)
+    if not match or not exists(match.group(1).rstrip(":,;")):
+        return []
+    path = match.group(1).rstrip(":,;")
+    names = (match.group(2) or "")[2:] or match.group(3) or ""
+    names = names.strip().rstrip(".;,")
+    if not names:
+        return []
+    content = (root / path.lstrip("/")).read_bytes().decode("utf-8-sig", "replace")
+    if names in content:
+        return [(path, names)]
+    found = []
+    for name in (n.strip() for n in names.split(",")):
+        other = re.match(r"^([^\s:]+)(?:::|\s+[-—–]\s+)(.+)$", name)
+        if other and exists(other.group(1)):
+            path, name = other.group(1), other.group(2)
+        if name:
+            found.append((path, name))
+    return found
+
+
+def line_of(root, path, name):
+    """The line of a test in its file, by the name as written or by its last part; None if absent."""
+    lines = (root / path.lstrip("/")).read_bytes().decode("utf-8-sig", "replace").splitlines()
+    wanted = [name]
+    if not re.search(r"\s", name):
+        wanted.append(re.split(r"::|\.", name)[-1])
+    for candidate in wanted:
+        pattern = re.compile((r"(?<!\w)" if re.match(r"\w", candidate) else "") + re.escape(candidate)
+                             + (r"(?!\w)" if re.search(r"\w$", candidate) else ""))
+        for number, line in enumerate(lines, 1):
+            if pattern.search(line):
+                return number
+    return None
+
+
+def form_problem(root, kind, proof):
+    """What is wrong with the form of a proof of this type, or None."""
+    if kind == "general":
+        return None
+    if kind == "command":
+        return None if re.match(r"^`?command\b", proof, re.I) else "starts with the word 'command'"
+    token = re.sub(r"(::.*|(:\d+)+)$", "", proof.replace("`", " ").split()[0].rstrip(",;")).rstrip(":")
+    target = (root / token.lstrip("/")).resolve()
+    if root in target.parents and (target.is_file() or (kind == "prompt-eval" and target.is_dir())):
+        return None
+    return "starts with a file or folder of the project" if kind == "prompt-eval" \
+        else "starts with a file of the project"
+
+
+def criteria_of(root, folder):
+    """Each criterion beside its proof and the lines of the cited tests, with what the tool finds wrong."""
+    doc, criteria = parse_spec(root, folder / "spec.md")
+    problems = list(doc.problems)
+    texts = {}
+    part = doc.section("Acceptance criteria")
+    for _, text in entries(part[1]) if part else []:
+        if match := CRITERION.match(text):
+            texts[code(match.group(1))] = match.group(2)
+    record = folder / "proofs.md"
+    proofs, name = {}, rel(root, record)
+    if record.is_file():
+        parsed = parse_proofs(root, record, criteria)[0]
+        problems += parsed.problems
+        proofs = parsed.proofs
+    elif criteria:
+        problems.append({"file": name, "line": 1, "message": "There is no proof record.",
+                         "fix": "Every criterion needs a proof."})
+    found = []
+    for criterion, text in texts.items():
+        number, proof = proofs.get(criterion, (None, ""))
+        entry = {"code": criterion, "text": text, "proof": proof, "line": number, "test": []}
+        found.append(entry)
+        if not proof:
+            continue
+
+        def add(message, fix):
+            problems.append({"file": name, "line": number, "message": message, "fix": fix})
+
+        tag = re.match(r"^\[([^\]]*)\]", text)
+        kind = tag.group(1).strip().lower() if tag else ""
+        if PENDING.match(proof):
+            add(f"{criterion} is PENDING.", "It has no proof.")
+            continue
+        wrong = form_problem(root, kind, proof) if kind in proof_types() else None
+        cited = cited_file(proof)
+        if wrong and not (cited and kind != "command" and not (root / cited.lstrip("/")).exists()):
+            add(f"{criterion} is [{kind}], and such a proof {wrong}.", "Prove it as the type asks.")
+        if kind in TESTED:
+            for path, test in tests_named(root, proof):
+                at = line_of(root, path, test)
+                if at:
+                    entry["test"].append(f"{path}:{at}")
+                else:
+                    add(f"{criterion} cites the test '{test}', which is not in {path}.", "Cite a test that exists.")
+    return found, problems
+
+
+def verify(root, item_id):
+    """What es-verify needs: the scope, the criteria beside their proofs, the documents and the files."""
+    values = required_config(root)
+    docs_on, base = values["VERIFY_DOCS"] == "yes", values["BASE_BRANCH"]
+    head = []
+    if item_id and git_is_agents(root):
+        head.append(make_branch(root, item_id)["message"])
+        values = required_config(root)  # the branch switch may have changed the file
+        docs_on = values["VERIFY_DOCS"] == "yes"
+    try:
+        in_git = git(root, "rev-parse", "--verify", "-q", "HEAD").returncode == 0
+    except Fail:  # git is not installed
+        in_git = False
+    current = git(root, "branch", "--show-current").stdout.strip() if in_git else ""
+    specs = specs_in(root)
+    changed = []
+    if item_id:
+        folder = spec_folder(root, item_id)
+        if not folder:
+            raise Fail(f"No spec for {item_id} here.", "Write it with es-spec.")
+        chosen = [folder]
+        scope = f"only {item_id}"
+    elif in_git and current != base:
+        changed = sorted(changed_from(root, base))
+        chosen = [f for f in specs if any(p.startswith(f".es/specs/{f}/") for p in changed)]
+        scope = f"what {current or 'this checkout'} changed relative to {base}"
+    else:
+        chosen = list(specs)
+        scope = f"the whole project (on {base})" if in_git else "the whole project (no commits to compare)"
+
+    commits = history(root, "HEAD") if in_git else []
+    local = uncommitted(root) if in_git else set()
+    added = {}  # {spec.md path: (time, position)} of the newest commit that added it
+    for position, (time, _, files) in enumerate(history(root, "--diff-filter=A", "HEAD") if in_git else []):
+        for path in files:
+            added.setdefault(path, (time, -position))
+    newest = sorted(chosen, reverse=True,
+                    key=lambda f: (added.get(f".es/specs/{f}/spec.md", (float("inf"), 0)), f))
+
+    docs, problems = documents(root) if docs_on else ([], [])
+    every = documents(root)[0] if not docs_on else docs  # with docs off, only to say what is documented
+    listing = {}
+    for document in every:
+        for listed in document["ids"]:
+            listing.setdefault(folder_name(listed), []).append(document["file"])
+
+    report, spec_files = [], set()
+    for folder in newest:
+        name = specs[folder]
+        identifier = item_id or spec_id(root, folder, name)
+        touched = {p for _, subject, files in commits if carries(subject, identifier) for p in files}
+        if current and current in named_branches(root, identifier):
+            touched |= local
+        touched = sorted(p for p in touched if not record_file(p))
+        spec_files.update(touched)
+        entry = {"id": identifier, "file": f".es/specs/{folder}/spec.md", "documented": name in listing,
+                 "documents": listing.get(name, []) if docs_on else [], "files": touched, "criteria": []}
+        if not (docs_on and entry["documented"]):
+            entry["criteria"], broken = criteria_of(root, root / ".es" / "specs" / folder)
+            problems += broken
+        report.append(entry)
+
+    linked, stale = [], []
+    whole = not item_id and not (in_git and current != base)
+    in_scope = {specs[f] for f in chosen}
+    crossed = {unicodedata.normalize("NFC", p) for p in (spec_files if item_id else changed) if not record_file(p)}
+    for document in docs:
+        short = {"file": document["file"], "title": document["title"]}
+        if whole or {folder_name(i) for i in document["ids"]} & in_scope:
+            linked.append(short)
+        elif crossed.intersection(document["files"]):
+            stale.append(short)
+    asked = whole and docs_on
+    loose = uncovered(root, {f for d in docs for f in d["files"]}) if asked else None
+
+    head += [f"Scope: {scope}.", lines_of(values)]
+    if changed:
+        head.append("Changed:\n" + "\n".join(f"  {p}" for p in changed))
+    for entry in report:
+        mark = "documented" if entry["documented"] else "not documented"
+        if entry["documents"]:
+            mark += f" by {', '.join(entry['documents'])}: compare the documents, ignore the spec"
+        lines = [f"--- {entry['id']}  {entry['file']}  [{mark}] ---"]
+        for one in entry["criteria"]:
+            lines.append(f"{one['code']} {one['text']}")
+            where = f" (proofs.md:{one['line']})" if one["line"] else ""
+            tests = f"  => {', '.join(one['test'])}" if one["test"] else ""
+            lines.append(f"    proof{where}: {one['proof'] or 'none'}{tests}")
+        lines.append("Files it changed: " + ", ".join(entry["files"]) if entry["files"] else
+                     "Files it changed: unknown, no commit carries its ID and nothing uncommitted is its own; "
+                     "search the code.")
+        head.append("\n".join(lines))
+    if not report:
+        head.append("No spec in scope.")
+    for title, found in (("documents to compare with the code", linked),
+                         ("possibly stale documents: open only those about behavior the change altered", stale)):
+        if found:
+            head.append(f"--- {title} ---\n" + "\n".join(f"{d['file']} — {d['title']}" for d in found))
+    if asked:
+        head.append("No list of uncovered files: this is not a git repository." if loose is None else
+                    "--- tracked files no document covers ---\n" + ("\n".join(loose) or "none"))
+    if problems:
+        head.append("--- problems found by the tool ---\n" + "\n".join(render(p) for p in problems))
+    rules = (TEXTS / "verify" / "base.md").read_text(encoding="utf-8").strip()
+    head.append("--- rules ---\n" + rules.replace("python3 es.py", f"python3 {sys.argv[0]}"))
+    data = {"scope": scope, "changed": changed, "specs": report, "documents": linked, "stale": stale,
+            "uncovered": loose, "errors": problems}
+    return data, "\n\n".join(head)
+
+
 # ---------------------------------------------------------------- commands
 
 def topics(folder):
@@ -912,7 +1374,7 @@ def context(command, names):
         valid.append(f"topics: {', '.join(extra)}")
     if command == "spec":
         names = [SPEC_ALIASES.get(n, n) for n in names]
-    if command == "help" and names and all(n in ("config", "commit", "start", "id", "check", "backlog") for n in names):
+    if command == "help" and names and all(n in ("config", "commit", "start", "id", "check", "backlog", "verify", "doc") for n in names):
         return "\n".join(call(n) for n in names)
     names = [n for n in names if n != "git"]  # git rules live in SKILL.md
     unknown = [n for n in names if n not in own and n not in extra]
@@ -1040,8 +1502,10 @@ def check(root, target):
             problems = record.problems
         elif path.parent.name == "backlog":
             problems = check_backlog(root, path)
+        elif is_document(root, path):
+            problems = read_document(root, path)[1]
         else:
-            raise Fail("Not an easy-spec file.", "Check config.env, project.md, spec.md, proofs.md or a backlog front.")
+            raise Fail("Not an easy-spec file.", "Check config.env, project.md, spec.md, proofs.md, a backlog front or a document under docs/.")
         files = [rel(root, path)]
     else:
         require_spec(root, target)
@@ -1080,6 +1544,8 @@ def check_before_commit(root, item_id, files):
             folders.add(path.parent)
         elif parts[:2] == (".es", "backlog"):
             problems += check_backlog(root, path)
+        elif is_document(root, path):
+            problems += read_document(root, path)[1]
     for folder in sorted(folders):
         if not (folder / "spec.md").is_file():
             continue
@@ -1140,6 +1606,14 @@ def run(argv):
         elif command == "commit":
             data = make_commit(root, options.get("type"), options.get("id"), options.get("message"), params, footers)
             text = data["message"]
+        elif command == "verify" and len(params) <= 1:
+            data, text = verify(root, params[0] if params else None)
+        elif command == "doc" and params:
+            file = add_to_document(root, params[0], params[1:])
+            data = {"file": file}
+            found = [line for line in read(root, root / file).splitlines()
+                     if any(pattern.match(line) for pattern in DOC_LINES.values())]
+            text = "\n".join([file] + [f"  {line}" for line in found])
         elif command == "backlog" and len(params) <= 1:
             data, text = backlog(root, params[0] if params else None)
         elif command in CALLS:
