@@ -22,7 +22,7 @@ from pathlib import Path
 EVALS = Path(__file__).resolve().parent
 REPO = EVALS.parent
 READ_ONLY = {"status", "diff", "log", "show", "rev-parse", "ls-files", "ls-tree", "cat-file", "for-each-ref",
-             "blame", "merge-base", "describe", "shortlog", "grep", "symbolic-ref", "help", "--version"}
+             "blame", "merge-base", "describe", "shortlog", "grep", "symbolic-ref", "check-ignore", "help", "--version"}
 GIT_CALL = re.compile(r"(?:^|[;&|(\n]|\$\()[ \t]*git((?:[ \t]+(?:-[Cc][ \t]+\S+|--?[\w-]+(?:=\S+)?))*)"
                       r"[ \t]+([a-z][\w-]*)([^;&|\n)]*)")
 
