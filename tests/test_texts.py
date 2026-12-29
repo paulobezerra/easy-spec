@@ -9,6 +9,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -164,12 +166,21 @@ class Run(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.docker = []
+        self.running, self.most = 0, 0
+        lock = threading.Lock()
         real = subprocess.run
 
         def fake(command, *args, **kwargs):
             if command[0] != "docker":
                 return real(command, *args, **kwargs)
             self.docker.append(command)
+            if "/bench/docker/cell.py" in command:
+                with lock:
+                    self.running += 1
+                    self.most = max(self.most, self.running)
+                time.sleep(0.2)  # long enough for another cell to start, if one could
+                with lock:
+                    self.running -= 1
             return subprocess.CompletedProcess(command, 0, "sha256:abc\n", "")
 
         def materialize(scenario, dest):
@@ -210,6 +221,10 @@ class Run(unittest.TestCase):
                 OUT=str(self.tmp)):
             cell.main(["planted-defect", "easy-spec", "claude", "no-verify"])
         self.assertEqual(ran, ["init", "spec", "code"])
+
+    def test_one_run_at_a_time_as_they_share_a_login(self):
+        self.texts("label")
+        self.assertEqual(self.most, 1)
 
     def test_a_label_never_overwrites_an_earlier_run(self):
         self.texts("label")

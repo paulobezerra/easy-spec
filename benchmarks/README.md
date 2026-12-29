@@ -29,7 +29,8 @@ Compares two ways of delivering the easy-spec texts to the agent, with Claude Co
 `joined` (the published skills: the tool picks the texts by type and joins them) and `files`
 (built from them at run time: the same texts as files of the skills, which the agent opens as
 `SKILL.md` says). 3 scenarios x 2 versions = 6 runs of es-init, es-spec and es-code, with no
-es-verify. It spends tokens: run it only when you mean to.
+es-verify. The runs go one at a time, as they share one login. It spends tokens: run it only when you
+mean to.
 
 ```sh
 python3 benchmarks/texts.py <label>             # measures

@@ -97,7 +97,8 @@ def build(dest, source=SKILLS):
 # ---------------------------------------------------------------- run
 
 def run_label(label):
-    """The 6 cells: the two versions of a scenario together, the scenarios from the cheapest."""
+    """The 6 cells, one at a time, from the cheapest scenario. Two claude cells at once share one login: when
+    its access token has expired, the one that renews it revokes what the other holds."""
     base = run.RUNS / label
     if base.exists():
         sys.exit(f'{base} already exists: a label never overwrites an earlier run. Use another one.')
@@ -115,7 +116,7 @@ def run_label(label):
 
     try:
         run.network_up('claude')
-        run.run_batches(groups, one)
+        run.run_batches(groups, one, together=False)
     finally:
         (base / 'proxy-claude.log').write_text(run.network_down('claude'))
 

@@ -171,10 +171,10 @@ def batches(cells):
     groups = [(s, [c for c in cells if c.startswith(s + ':')]) for s in ORDER]
     return [(scenario, group) for scenario, group in groups if group]
 
-def run_batches(groups, run_cell):
-    """Runs the cells of one scenario together, the scenarios one after another."""
+def run_batches(groups, run_cell, together=True):
+    """Runs the scenarios one after another, the cells of each together unless together is False."""
     for number, (scenario, group) in enumerate(groups):
-        with ThreadPoolExecutor(len(group)) as pool:
+        with ThreadPoolExecutor(len(group) if together else 1) as pool:
             results = list(pool.map(run_cell, group))
         # a failing login or skill shows here, before the larger scenarios are paid for
         silent = [r['cli'] for r in results if not r['tokens']]
