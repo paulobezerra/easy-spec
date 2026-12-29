@@ -3,6 +3,20 @@
 ## Order
 Settle all doubts before creating anything. End by naming es-code <ID>. No approval.
 
+## Values
+A measure, not a sieve. First, is it right?
+- Efficient: does it solve the problem?
+- Effective: does it match the initial need?
+
+Only then, what does it cost?
+- Agile: is there a faster way?
+- Economical: is it more than needed?
+
+Think with them silently: invent no alternatives to compare, list no discarded options and write no value analysis anywhere.
+- One solution stands out, the normal case: go on with it, without mentioning others.
+- Only one works, even slow or expensive: go on with it. Warn of the cost only if it can change the user's decision.
+- Ask only when two right solutions give the user different results and neither the request nor the project says which is preferred. With the same result for the user, choose; that is no preference of theirs.
+
 ## The spec
 Only the template's sections, no code design. Headings in English, content in `ARTIFACT_LANGUAGE`.
 
