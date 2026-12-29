@@ -1,0 +1,41 @@
+# es-code
+
+Specs: EAS-001
+Files: skills/es-code/SKILL.md, skills/es-init/templates/proofs.md, skills/es-init/texts/code/api.md, skills/es-init/texts/code/base.md, skills/es-init/texts/code/command.md, skills/es-init/texts/code/general.md, skills/es-init/texts/code/integration.md, skills/es-init/texts/code/migration.md, skills/es-init/texts/code/prompt-eval.md, skills/es-init/texts/code/ui.md, skills/es-init/texts/code/unit.md, skills/es-init/texts/order/bug.md, skills/es-init/texts/order/general.md, skills/es-init/texts/order/new.md, skills/es-init/texts/order/no-code.md, skills/es-init/texts/order/refactor.md, skills/es-init/texts/help/cleanup.md, skills/es-init/texts/help/subagents.md, skills/es-init/scripts/es.py, tests/test_es.py, research/sources.md
+
+## Purpose
+For whoever has a spec: `es-code <ID>` implements it and records a proof for every acceptance criterion.
+
+## Behavior
+
+### Start
+`start <ID>` switches to the spec's branch (with `GIT=agent`), checks the spec and creates `proofs.md` beside it, every criterion `PENDING`. It prints the spec, the record, any structure problem, the order of work of its task types and the rules of its proof types. `help subagents` is asked only when a wave has parallel tasks.
+
+### Implementation
+- Tasks follow the waves. New features and improvements write tests then code; a bug sees its test fail first; a refactoring records current behavior first; `no-code` has only the criterion's proof.
+- Nothing beyond the spec is added or changed.
+- Tests created in the delivery that only drove the implementation are deleted; existing and failing tests never are.
+- A criterion that cannot be proven as written stays `PENDING`, with what was observed.
+
+### Proof record
+One line per criterion:
+
+| Proof | Line |
+|---|---|
+| Test | `- C01: path/to/test - name` |
+| Command | `- C03: command npm run build -> exit 0` |
+| Not proven | `- C04: PENDING, reason` |
+
+`check <ID>` validates spec and record and lists what is pending.
+
+### Commit
+One commit for the whole spec, `<type>(<ID>): <message>`, with a Conventional Commits type and optional footers, only of the files named.
+
+- Nothing is committed when a file has structure problems, or when a record being committed cites a file or test that does not exist.
+- `PENDING` is reported, not refused.
+- With `GIT=user` the checks run and nothing is committed.
+
+After a commit that includes `proofs.md`, the next step printed is `es-verify <ID>` (see `es-verify.md`).
+
+## Limits
+- It does not change the proof type or method the spec chose.
