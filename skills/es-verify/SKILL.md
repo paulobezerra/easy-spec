@@ -10,7 +10,7 @@ Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` 
 1. Start: it decides the scope and prints it with the config values, the criteria beside their proofs, the documents, the files, the problems it found and the rules of the verification; follow them. With an ID it verifies only that spec; without one, what the branch changed or, on the base branch, the whole project. Read the project file in the same command:
    `cat .es/project.md; python3 <folder>/scripts/es.py verify SPC-001`
    If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request. Exit 1 with a full output means the tool found problems: they are part of the result.
-2. Only with `VERIFY_DOCS=yes`, before writing the text of a document, its lines:
+2. Only with `VERIFY_DOCS=yes`, before writing the text of a document, its lines (a new one is created with the model to fill in):
    `python3 <folder>/scripts/es.py doc docs/late-fees.md SPC-001 lib/fees.js test/fees.test.js`
 3. After writing it:
    `python3 <folder>/scripts/es.py check docs/late-fees.md`

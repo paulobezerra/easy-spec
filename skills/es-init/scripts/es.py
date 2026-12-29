@@ -62,6 +62,9 @@ TESTED = ("unit", "integration", "api", "ui", "migration")
 DOC_SUFFIXES = (".md", ".mdx", ".rst", ".txt", ".adoc")
 # The two lines of a document, in the order they are written.
 DOC_LINES = {"Specs": re.compile(r"^Specs:(.*)$"), "Files": re.compile(r"^Files:(.*)$")}
+# The model of a document: the sections checked, in this order, in the files that can hold it.
+MODEL = ("Purpose", "Behavior")
+MODEL_SUFFIXES = (".md", ".mdx")
 # Conventional Branch prefixes (refactor/ is a common extension); any other spec type is a feature.
 BRANCH_PREFIX = {"new": "feature", "improvement": "feature", "general": "feature",
                  "bug": "bugfix", "no-code": "chore", "refactor": "refactor"}
@@ -593,6 +596,8 @@ def parse_proofs(root, path, criteria):
         if not match:
             continue
         name, proof = code(match.group(1)), match.group(2).strip()
+        if not proof.strip("` "):
+            proof = ""
         if name in proofs:
             doc.add(number, f"{name} appears twice.", "Keep one line per criterion.")
         proofs[name] = proof
@@ -985,6 +990,48 @@ def documents(root):
     return found, problems
 
 
+def follows_model(text):
+    visible = scan(text, "")[0]
+    return all(any(re.match(rf"^ {{0,3}}##\s+{title}\s*:?\s*$", line, re.I) for line in visible) for title in MODEL)
+
+
+def own_format(root, path):
+    """Whether docs/ has a format of its own: it holds documents and none follows the model. They are
+    read as committed, so that what is being written does not decide; with none committed, the others on disk."""
+    texts = []
+    try:
+        listed = git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "docs")
+        if listed.returncode == 0:
+            texts = [git(root, "show", f"HEAD:./{name}").stdout for name in listed.stdout.split("\0")
+                     if Path(name).suffix.lower() in DOC_SUFFIXES]
+    except Fail:  # git is not installed
+        pass
+    if not texts:
+        texts = [other.read_bytes().decode("utf-8-sig", "replace") for other in (root / "docs").rglob("*")
+                 if other.is_file() and is_document(root, other) and other.resolve() != path.resolve()]
+    return bool(texts) and not any(map(follows_model, texts))
+
+
+def model_problems(root, path):
+    """What is wrong with the sections of a document that has its lines, when the model applies."""
+    if path.suffix.lower() not in MODEL_SUFFIXES:
+        return []
+    document = read_document(root, path)[0]
+    if not (document["ids"] or document["files"]) or own_format(root, path):
+        return []
+    doc = Doc(root, path, "document")
+    doc.require(*MODEL)
+    purpose, behavior = (doc.section(title) for title in MODEL)
+    if purpose and behavior and purpose[0] > behavior[0]:
+        doc.add(behavior[0], "'## Behavior' comes before '## Purpose'.", "Put Purpose first.")
+    return doc.problems
+
+
+def document_problems(root, path):
+    """Everything `check` and `commit` refuse in a document."""
+    return read_document(root, path)[1] + model_problems(root, path)
+
+
 def write_lines(root, path, values):
     """Set the 'Specs:' and 'Files:' lines of a document; no other line with text changes."""
     data = path.read_bytes()
@@ -1026,7 +1073,7 @@ def write_lines(root, path, values):
             if where < len(lines) and lines[where].strip():
                 block.append(end)
         if where and not lines[where - 1].endswith(("\n", "\r")):
-            lines[where - 1] += end
+            block.insert(0, end)  # not on the line itself, which may be replaced below
         if not where and lines and lines[0].startswith("\ufeff"):
             lines[0], block[0] = lines[0][1:], "\ufeff" + block[0]
         changes.append((where, 0, block))
@@ -1066,7 +1113,11 @@ def add_to_document(root, name, args):
     if not exists:
         if not ids and not files:
             raise Fail(f"Nothing to write in a new document. Copy: " + call("doc"))
-        return create(root, path, "".join(f"{label}: {', '.join(v)}\n" for label, v in values.items() if v))
+        text = "".join(f"{label}: {', '.join(v)}\n" for label, v in values.items() if v)
+        if path.suffix.lower() in MODEL_SUFFIXES and not own_format(root, path):
+            title, sections = template("document").split("\n", 1)
+            text = f"{title}\n\n{text}{sections}"
+        return create(root, path, text)
     if ids != old["ids"] or files != old["files"]:
         write_lines(root, path, values)
     return rel(root, path)
@@ -1521,7 +1572,7 @@ def check(root, target):
         elif path.parent.name == "backlog":
             problems = check_backlog(root, path)
         elif is_document(root, path):
-            problems = read_document(root, path)[1]
+            problems = document_problems(root, path)
         else:
             raise Fail("Not an easy-spec file.", "Check config.env, project.md, spec.md, proofs.md, a backlog front or a document under docs/.")
         files = [rel(root, path)]
@@ -1565,7 +1616,7 @@ def check_before_commit(root, item_id, files):
         elif parts[:2] == (".es", "backlog"):
             problems += check_backlog(root, path)
         elif is_document(root, path):
-            problems += read_document(root, path)[1]
+            problems += document_problems(root, path)
     for folder in sorted(folders):
         if not (folder / "spec.md").is_file():
             continue

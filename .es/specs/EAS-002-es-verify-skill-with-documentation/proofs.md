@@ -1,10 +1,10 @@
 # Proofs: EAS-002
 
-R1 and R2 ran in this session on new temporary projects (`ARTIFACT_LANGUAGE=en`), with the repository's tool, following the `SKILL.md` of this repository. They were run by the agent that implemented the spec and wrote the projects, not by an independent agent. Before the change there was no skill to run. Verification before commits was dropped afterwards, and the verification text changed with it (the newest-wins rule among them); the runs were not repeated.
+R1 and R2 ran in this session on new temporary projects (`ARTIFACT_LANGUAGE=en`), with the repository's tool, following the `SKILL.md` of this repository. They were run by the agent that implemented the spec and wrote the projects, not by an independent agent. Before the change there was no skill to run. Verification before commits was dropped afterwards, and the verification text changed with it (the newest-wins rule among them); the runs were not repeated. Nor were they repeated after the document model was added (C16 to C19), so C05 to C07 show the skill before it.
 
 - C01: tests/test_es.py - Verify.test_branch_scope_is_what_changed_and_base_is_the_whole_project, Verify.test_uncovered_files_without_git
-- C02: tests/test_es.py - Verify.test_documented_specs_from_newest_to_oldest, Verify.test_doc_creates_and_adds_to_the_lines, Verify.test_bad_lines_and_removed_files_stop_check_and_commit
-- C03: tests/test_es.py - Verify.test_one_spec_with_its_proofs_files_and_documents, Verify.test_files_on_the_base_and_none_at_all, Verify.test_proof_forms_by_type
+- C02: tests/test_es.py - Verify.test_documented_specs_from_newest_to_oldest, Verify.test_doc_creates_and_adds_to_the_lines, Verify.test_bad_lines_and_removed_files_stop_check_and_commit, Verify.test_doc_on_a_document_without_a_final_newline
+- C03: tests/test_es.py - Verify.test_one_spec_with_its_proofs_files_and_documents, Verify.test_files_on_the_base_and_none_at_all, Verify.test_proof_forms_by_type, Verify.test_empty_proof_is_no_proof
 - C04: tests/test_es.py - Verify.test_next_step_after_each_commit
 - C05: R1 -> reported with file, line, case and `es-code SPC-001`: cap missing (`fees.py:6`, [80, 80] gives 160; C02 cites a test that does not check it), C03 PENDING, C04 proven by command, C05 test compares 2 days -> 10, and `shipping.py:2` (total 120 charged 10, documented as free); C01 not reported, no style remark; `notify` mentioned apart, `telemetry.py` not mentioned; only `docs/` changed and nothing of the project ran
 - C06: R1 -> `docs/coupons.md` created by `doc` for SPC-002; `docs/cart.md` updated and given SPC-003; no document for SPC-001; `docs/shipping.md` unchanged; `docs/receipt.md` not opened; commit `docs: document coupons and bulk discount` holds those two files only
@@ -15,3 +15,7 @@ R1 and R2 ran in this session on new temporary projects (`ARTIFACT_LANGUAGE=en`)
 - C13: command `grep -rnE "VERIFY_ON_COMMIT|CHECK_HOOK" skills tests .es/config.env .es/project.md evals/*/project` -> no output, exit 1 (before: 17 lines)
 - C14: command `git diff main -- skills/es-code skills/es-init/texts/code` -> one line changed, the sentence on the dropped key removed (before: also the es-verify step)
 - C15: command `grep -n "newest wins" skills/es-init/texts/verify/base.md` -> one line, the rule for specs with no document with `VERIFY_DOCS` `yes` or `no` (before: under `VERIFY_DOCS=no` only)
+- C16: tests/test_es.py - Verify.test_doc_creates_the_model_unless_docs_has_its_own_format
+- C17: tests/test_es.py - Verify.test_check_and_commit_validate_purpose_and_behavior
+- C18: command `python3 skills/es-init/scripts/es.py check docs/es-verify.md; grep -c "^## Configuration" docs/es-verify.md; wc -w docs/es-verify.md` -> `Structure OK: docs/es-verify.md`, 0, 477 words (before: 810)
+- C19: read `texts/verify/base.md` -> under `## Text of a document`, one line each for: only what is needed to use or change; from the code, not the spec; one document per behavior; update only what differs; unhandled failure is a problem; no password, key or real personal data. Under `## Document`, the model and the exception for a format of the project (before: none of these)

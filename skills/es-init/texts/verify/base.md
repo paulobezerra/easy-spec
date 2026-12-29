@@ -18,13 +18,22 @@ The result goes only in the answer.
 - Behavior nobody asked for, apart from the problems: look for it only in features that have a spec or a document in scope; ignore code with neither. It blocks no document and is left out of it.
 
 ## Document (only `VERIFY_DOCS=yes`)
-- One file per feature in `docs/`, with the current behavior as checked in the code, in the format the project already uses, if there is one.
+- One file per feature in `docs/`, with the current behavior as checked in the code.
+- A project with its own format in `docs/` keeps it. Otherwise `doc` creates each new `.md` with the model: `## Purpose`, `## Behavior` and `## Limits`, headings in English and in that order. Fill in every `<field>`; with nothing to say in Limits, delete that section.
 - An open problem blocks only the document of its own feature; write or update the others.
-- Each document has up to two lines: `Specs: EAS-001, SPC-002`, the specs it covers, and `Files: src/fees.py, tests/test_fees.py`, the files it covers. Only the tool creates and adds to them, before you write the text (a new file holds only those lines: write the whole file, keeping them). Give it the IDs and files together; a feature with no spec gets only files:
+- Each document has up to two lines: `Specs: EAS-001, SPC-002`, the specs it covers, and `Files: src/fees.py, tests/test_fees.py`, the files it covers. Only the tool creates and adds to them, before you write the text (write the whole new file, keeping its lines and headings). Give it the IDs and files together; a feature with no spec gets only files:
   `python3 es.py doc docs/late-fees.md SPC-001 src/fees.py tests/test_fees.py`
 - A listed file that no longer exists: run `doc` on that document with no other argument.
 - Then check each document written: `python3 es.py check docs/late-fees.md`
 - Write in `ARTIFACT_LANGUAGE`; the keys `Specs:` and `Files:` stay in English.
+
+## Text of a document
+- Only what someone needs to use or change the feature without reading the code. Internal detail, lists of messages and rare cases stay in the code and the tests.
+- Everything comes from the code as read now, never copied from the spec.
+- A behavior is in one document only. When it belongs to another feature, cite that feature's document.
+- Updating: change only what the code contradicts, what no longer exists or what matters and is missing. The rest stays identical.
+- A failure the code does not handle is a defect: it goes in the problems.
+- Never write a password, key or real personal data.
 
 ## Whole project
 When the output lists files no document covers, group them by feature and document each feature, those that never had a spec included: that code is what already exists, not behavior nobody asked for. Tests, configuration and generated files need no document of their own; list them in the `Files:` line of the feature they belong to, if any.
