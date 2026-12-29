@@ -19,3 +19,23 @@ code-hidden-gap was unintended: its spec now says what is accepted. It was not r
 | Scenario | Runs | Result | Tool parameters | Tokens (k) | Seconds |
 |---|---|---|---|---|---|
 | spec-hidden-gap, with an input rule | 1 | passed: asked which URLs are accepted | `help`, `spec new`, `spec improvement` (three calls instead of one) | 87.9 / 14.8 | 18 |
+
+## 2026-12-29: after the one-call-per-step redesign and the new texts
+
+claude-sonnet-5-6, 1 run each. Tokens are total / new, in thousands.
+
+| Scenario | Result | es.py calls | Tokens | Seconds |
+|---|---|---|---|---|
+| spec-hidden-gap | passed | `spec improvement bug` | 87.1 / 13.1 | 14 |
+| spec-bug | **not passed** | `spec bug` | 89.7 / 14.5 | 19 |
+| code-hidden-gap | passed | `start`, `code unit cleanup`, `commit` | 137.3 / 16.8 | 21 |
+| code-refactor-tests | passed | `start`, `code unit cleanup characterization`, `commit` | 112.8 / 15.9 | 20 |
+| code-mixed-proofs | passed with reservation | `start`, `code api command general integration migration cleanup subagents`, `commit` | 243.1 / 27.9 | 50 |
+
+- spec-bug: it reproduced the bug, gave the cause with file and line and touched no code, but asked three
+  questions and wrote no spec, so Context and criteria could not be checked. One question (should URLs
+  that differ only in the query get different codes?) is already answered by the reported symptom.
+- code-mixed-proofs: all five criteria proven with their own types. It also made every open of an old
+  database upgrade it, which no criterion asks for; it said so in its answer.
+
+The benchmark was not run: the instruction was to stop if any scenario failed.
