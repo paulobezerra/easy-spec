@@ -26,7 +26,8 @@ USAGE = """usage: es.py <command> [--json] [--root DIR]
   new backlog <front>
   id <front>                     next free ID (use "spc" for a spec with no front)
   check <ID | file>              structure only
-  branch <ID>                    create or switch to es/<ID>
+  branch <ID>                    switch to the branch of this spec
+  branch <ID> --type TYPE --title TITLE    create it (es-spec only)
   backlog [front]                where each item stands
 --json works on new, id, check, branch and backlog."""
 
@@ -45,6 +46,10 @@ CRITERION = re.compile(r"^(?:\*\*)?C(\d+)(?!\d)(?:\*\*)?\s*[:.—–-]?\s*(.*)$"
 TASK = re.compile(r"^(?:\[[ xX]?\]\s*)?(?:\*\*)?T(\d+)(?!\d)(?:\*\*)?(.*)$")
 ARROW = re.compile(r"->|→|=>")
 PENDING = re.compile(r"^\W*(PENDING|PENDENTE)\b", re.I)
+# Conventional Branch prefixes (refactor/ is a common extension); any other spec type is a feature.
+BRANCH_PREFIX = {"new": "feature", "improvement": "feature", "general": "feature",
+                 "bug": "bugfix", "no-code": "chore", "refactor": "refactor"}
+
 
 
 class Fail(Exception):
@@ -458,7 +463,7 @@ def check_backlog(root, path):
 def git(root, *args):
     try:
         return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
+                              stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace")
     except FileNotFoundError:
         raise Fail("git is not installed.", "Install git, or set 'git: user' in .es/project.md.")
 
@@ -472,37 +477,96 @@ def in_ref(root, ref, path):
     return git(root, "cat-file", "-e", f"{ref}:./{path}").returncode == 0
 
 
-def make_branch(root, item_id):
-    _, values = settings(root)
-    owner = setting(values, "git").lower()
-    if owner == "user":
-        return {"branch": None, "action": "none", "message": "Git belongs to the user; nothing was done."}
-    if owner != "agent":
+def git_owner(root):
+    owner = setting(settings(root)[1], "git").lower()
+    if owner not in ("agent", "user"):
         raise Fail("Setting 'git' must be agent or user.", "Fix it in .es/project.md.")
-    name = f"es/{folder_name(item_id)}"
-    start = None
-    if name in local_branches(root):
-        action, args = "switched", ("switch", "--no-guess", name)
-        message = f"Switched to {name}."
-    else:
-        base = setting(values, "base-branch")
-        project = ".es/project.md"
-        if base and not base.startswith("-") and base in local_branches(root) and in_ref(root, base, project):
-            start, message = base, f"Created {name} from {base}."
-        elif in_ref(root, "HEAD", project):
-            current = git(root, "branch", "--show-current").stdout.strip() or "HEAD"
-            start = current
-            message = (f"Created {name} from the current branch ({current}): "
-                       f"the base branch '{base}' does not have {project}.")
-        else:
-            raise Fail(f"Neither '{base}' nor the current branch has {project} committed.",
-                       "Commit .es/project.md and run this again.")
-        head = "HEAD" if start == "HEAD" else f"refs/heads/{start}"
-        action, args = "created", ("switch", "--no-track", "-c", name, head)
-    result = git(root, *args)
+    return owner
+
+
+def refused(result):
+    return (result.stderr.strip() + "\n" + result.stdout.strip()).strip()
+
+
+def spec_path(item_id):
+    return f".es/specs/{folder_name(item_id)}/spec.md"
+
+
+def named_branches(root, item_id):
+    """Local branches named <type>/<ID> or <type>/<ID>-<anything>. FUN-1 does not match FUN-10."""
+    pattern = re.compile(rf"[^/]+/{re.escape(folder_name(item_id))}(-.*)?")
+    return [b for b in local_branches(root) if pattern.fullmatch(b)]
+
+
+def with_spec(root, branches, item_id):
+    return [b for b in branches if in_ref(root, f"refs/heads/{b}", spec_path(item_id))]
+
+
+def find_branch(root, item_id, base):
+    """The branch to work on for this ID, or None. Name first, then where the spec is committed."""
+    named = named_branches(root, item_id)
+    if len(named) == 1:
+        return named[0]
+    if named:
+        holding = with_spec(root, named, item_id)
+        if len(holding) == 1:
+            return holding[0]
+        raise Fail(f"More than one branch for {item_id}: {', '.join(named)}.", "Ask the user which one.")
+    if (root / spec_path(item_id)).is_file():
+        return None
+    holding = with_spec(root, local_branches(root), item_id)
+    if base in holding:
+        return base
+    if len(holding) > 1:
+        raise Fail(f"The spec of {item_id} is on several branches: {', '.join(holding)}.", "Ask the user which one.")
+    return holding[0] if holding else None
+
+
+def switch(root, *args):
+    result = git(root, "switch", *args)
     if result.returncode != 0:
-        raise Fail("git refused: " + result.stderr.strip(), "Nothing was changed. Tell the user.")
-    return {"branch": name, "action": action, "from": start, "message": message}
+        raise Fail("git refused: " + refused(result), "Nothing was changed. Tell the user.")
+
+
+def make_branch(root, item_id, kind=None, title=None):
+    _, values = settings(root)
+    if git_owner(root) == "user":
+        return {"branch": None, "action": "none", "message": "Git belongs to the user; nothing was done."}
+    base = setting(values, "base-branch")
+    current = git(root, "branch", "--show-current").stdout.strip()
+    name = find_branch(root, item_id, base)
+    if name:
+        if name != current:
+            switch(root, "--no-guess", name)
+        action = "none" if name == current else "switched"
+        return {"branch": name, "action": action, "message": f"On {name}."}
+    if not kind and not title:
+        if (root / spec_path(item_id)).is_file():
+            return {"branch": current or None, "action": "none",
+                    "message": f"No branch is named after {item_id}; its spec is here, so nothing changed."}
+        raise Fail(f"No spec for {item_id} in any local branch.", "Write it with es-spec.")
+    if kind not in BRANCH_PREFIX:
+        raise Fail(f"--type must be one of: {', '.join(BRANCH_PREFIX)}.", "Give the type of the request.")
+    words = slug(title or "").split("-")
+    short = words[0]
+    for word in words[1:6]:
+        if len(short) + len(word) < 40:
+            short += "-" + word
+        else:
+            break
+    name = f"{BRANCH_PREFIX[kind]}/{folder_name(item_id)}-{short}"
+    project = ".es/project.md"
+    if base and not base.startswith("-") and base in local_branches(root) and in_ref(root, f"refs/heads/{base}", project):
+        start, head, message = base, f"refs/heads/{base}", f"Created {name} from {base}."
+    elif in_ref(root, "HEAD", project):
+        start = current or "HEAD"
+        head = f"refs/heads/{current}" if current else "HEAD"
+        message = f"Created {name} from the current branch ({start}): the base branch '{base}' does not have {project}."
+    else:
+        raise Fail(f"Neither '{base}' nor the current branch has {project} committed.",
+                   "Commit .es/project.md and run this again.")
+    switch(root, "--no-track", "-c", name, head)
+    return {"branch": name, "action": "created", "from": start, "message": message}
 
 
 # ---------------------------------------------------------------- IDs and backlog
@@ -544,9 +608,9 @@ def item_status(root, item_id):
     spec, proofs = folder / "spec.md", folder / "proofs.md"
     ref = None
     if not spec.is_file() and git_is_agents(root):
-        branch = f"es/{folder.name}"
-        if branch in local_branches(root) and in_ref(root, branch, rel(root, spec)):
-            ref = branch
+        holding = with_spec(root, named_branches(root, item_id), item_id) or \
+            with_spec(root, local_branches(root), item_id)
+        ref = holding[0] if holding else None
     if not spec.is_file() and not ref:
         return {"status": "no-spec", "pending": []}
 
@@ -652,6 +716,7 @@ def new(root, args, options):
             text = text.replace("<title>", " ".join(options["title"].split()))
         return {"id": item_id, "file": create(root, spec_dir(root, item_id) / "spec.md", text)}
     if kind == "proofs" and len(rest) == 1:
+        require_spec(root, rest[0])
         folder = spec_dir(root, rest[0])
         doc, criteria = parse_spec(root, folder / "spec.md")
         if not criteria:
@@ -664,6 +729,14 @@ def new(root, args, options):
         text = template("backlog").replace("<front>", " ".join(rest[0].split()))
         return {"file": create(root, path, text)}
     raise Fail("Use: new project | spec | proofs <ID> | backlog <front>.")
+
+
+def require_spec(root, item_id):
+    if (root / spec_path(item_id)).is_file() or not git_is_agents(root):
+        return
+    holding = with_spec(root, local_branches(root), item_id)
+    if holding:
+        raise Fail(f"The spec of {item_id} is on branch {', '.join(holding)}.", f"Run: es.py branch {item_id}")
 
 
 def check(root, target):
@@ -686,6 +759,7 @@ def check(root, target):
             raise Fail("Not an easy-spec file.", "Check project.md, spec.md, proofs.md or a backlog front.")
         files = [rel(root, path)]
     else:
+        require_spec(root, target)
         folder = spec_dir(root, target)
         doc, criteria = parse_spec(root, folder / "spec.md")
         problems, files = list(doc.problems), [doc.name]
@@ -711,7 +785,7 @@ def run(argv):
     for arg in rest:
         if arg == "--json":
             as_json = True
-        elif arg.startswith("--") and arg[2:].split("=")[0] in ("root", "id", "front", "title"):
+        elif arg.startswith("--") and arg[2:].split("=")[0] in ("root", "id", "front", "title", "type"):
             key, sep, value = arg[2:].partition("=")
             options[key] = value if sep else next(rest, "")
         else:
@@ -734,7 +808,7 @@ def run(argv):
         elif command == "check" and len(params) == 1:
             data, text = check(root, params[0])
         elif command == "branch" and len(params) == 1:
-            data = make_branch(root, params[0])
+            data = make_branch(root, params[0], options.get("type"), options.get("title"))
             text = data["message"]
         elif command == "backlog" and len(params) <= 1:
             data, text = backlog(root, params[0] if params else None)

@@ -1,8 +1,8 @@
 # es-code
 
 ## Start
-1. Read `.es/specs/<ID>/spec.md` and run `es.py check <ID>`.
-2. `es.py branch <ID>` (it does nothing when git belongs to the user).
+1. `es.py branch <ID>` first: it switches to the spec's branch (nothing happens when git belongs to the user).
+2. Read `.es/specs/<ID>/spec.md` and run `es.py check <ID>`.
 3. `es.py new proofs <ID>` creates the record; if it exists, continue it.
 
 ## Proof type

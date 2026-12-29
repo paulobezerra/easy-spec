@@ -283,8 +283,13 @@ class Git(Base):
         return subprocess.run(["git", *args], cwd=cwd or self.root, env=env, capture_output=True,
                               text=True, check=True).stdout.strip()
 
+    def identify(self):
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@t")
+
     def repo(self, owner="agent", commit=True):
         self.git("init", "-q", "-b", "main")
+        self.identify()
         self.write("app.txt", "one\n")
         self.git("add", "app.txt")
         self.git("commit", "-qm", "start")
@@ -296,6 +301,61 @@ class Git(Base):
     def current(self):
         return self.git("branch", "--show-current")
 
+    def make(self, item_id="SPC-001", kind="new", title="Short links"):
+        return self.js("branch", item_id, "--type", kind, "--title", title)
+
+    def spec_on_branch(self, item_id, title="x"):
+        """What es-spec leaves behind: a committed spec on its own branch, and main checked out."""
+        self.make(item_id, title=title)
+        self.spec(item_id)
+        self.git("add", ".es")
+        self.git("commit", "-qm", "spec")
+        self.git("switch", "-q", "main")
+
+    def test_branch_names_follow_conventional_branch(self):
+        self.repo()
+        for item_id, kind, expected in (
+                ("FUN-001", "new", "feature/FUN-001-expirar-links-apos-30-dias"),
+                ("A-2", "improvement", "feature/A-2-expirar-links-apos-30-dias"),
+                ("A-3", "general", "feature/A-3-expirar-links-apos-30-dias"),
+                ("A-4", "bug", "bugfix/A-4-expirar-links-apos-30-dias"),
+                ("A-5", "no-code", "chore/A-5-expirar-links-apos-30-dias"),
+                ("A-6", "refactor", "refactor/A-6-expirar-links-apos-30-dias")):
+            data = self.make(item_id, kind, "Expirar links após 30 dias!")[1]
+            self.assertEqual((data["action"], data["branch"]), ("created", expected))
+        long_title = self.make("B-1", title="um título muito comprido que não cabe inteiro no nome da branch")[1]
+        self.assertLessEqual(len(long_title["branch"].split("B-1-")[1]), 40)
+        self.assertEqual(self.make("B-2", kind="nope")[0], 1)
+
+    def test_switches_by_id_whatever_the_rest_of_the_name(self):
+        self.repo()
+        self.spec_on_branch("FUN-10", "ten")
+        self.spec_on_branch("FUN-1", "one")
+        code, data = self.js("branch", "FUN-1")
+        self.assertEqual((code, data["action"], data["branch"]), (0, "switched", "feature/FUN-1-one"))
+        self.assertTrue((self.root / ".es/specs/FUN-1/spec.md").is_file())
+        self.git("switch", "-q", "main")
+        self.git("branch", "-m", "feature/FUN-1-one", "fix/FUN-1-renamed")
+        self.assertEqual(self.js("branch", "FUN-1")[1]["branch"], "fix/FUN-1-renamed")
+
+    def test_without_type_nothing_is_created(self):
+        self.repo()
+        code, data = self.js("branch", "A-1")
+        self.assertEqual(code, 1)
+        self.assertIn("No spec for A-1 in any local branch", self.messages(data))
+        self.spec("A-1")
+        code, data = self.js("branch", "A-1")
+        self.assertEqual((code, data["action"]), (0, "none"))
+        self.assertEqual(self.git("branch", "--format=%(refname:short)"), "main")
+
+    def test_missing_spec_points_to_the_branch_that_has_it(self):
+        self.repo()
+        self.spec_on_branch("A-1")
+        for command in (("check", "A-1"), ("new", "proofs", "A-1")):
+            code, data = self.js(*command)
+            self.assertIn("is on branch feature/A-1-x", self.messages(data))
+            self.assertIn("es.py branch A-1", data["errors"][0]["fix"])
+
     def test_branch_starts_from_local_base_not_origin(self):
         self.repo(commit=False)
         with tempfile.TemporaryDirectory() as remote:
@@ -305,32 +365,31 @@ class Git(Base):
         self.git("add", ".es")
         self.git("commit", "-qm", "init, not pushed")
         self.write("app.txt", "edited\n")
-        code, data = self.js("branch", "SPC-001")
+        code, data = self.make()
         self.assertEqual((code, data["action"], data["from"]), (0, "created", "main"))
         self.assertTrue((self.root / ".es/project.md").is_file())
         self.assertEqual((self.root / "app.txt").read_text(), "edited\n")
         self.git("switch", "-q", "main")
-        self.assertEqual(self.js("branch", "SPC-001")[1]["action"], "switched")
-        self.assertEqual(self.current(), "es/SPC-001")
+        self.assertEqual(self.make()[1]["action"], "switched")
+        self.assertEqual(self.current(), "feature/SPC-001-short-links")
 
     def test_falls_back_to_the_current_branch_and_says_so(self):
         self.repo(commit=False)
         self.git("switch", "-qc", "work")
         self.git("add", ".es")
         self.git("commit", "-qm", "init")
-        code, data = self.js("branch", "A-1")
+        code, data = self.make("A-1")
         self.assertEqual((code, data["from"]), (0, "work"))
         self.assertIn("current branch (work)", data["message"])
 
     def test_stops_when_neither_has_the_project_file(self):
         self.repo(commit=False)
-        code, data = self.js("branch", "A-1")
-        self.assertEqual(code, 1)
+        self.assertEqual(self.make("A-1")[0], 1)
         self.assertEqual(self.current(), "main")
 
     def test_git_refusal_is_shown_and_nothing_changes(self):
         self.repo()
-        self.js("branch", "A-1")
+        self.make("A-1")
         self.write("app.txt", "on branch\n")
         self.git("commit", "-qam", "change")
         self.git("switch", "-q", "main")
@@ -342,21 +401,22 @@ class Git(Base):
 
     def test_user_git_is_never_touched(self):
         self.repo(owner="user")
-        code, data = self.js("branch", "A-1")
-        self.assertEqual((code, data["action"]), (0, "none"))
+        self.write("new.txt", "x")
+        head = self.git("rev-parse", "HEAD")
+        for args in (("branch", "A-1"), ("branch", "A-1", "--type", "new", "--title", "t")):
+            code, data = self.js(*args)
+            self.assertEqual((code, data["action"]), (0, "none"), args)
+            self.assertIn("Git belongs to the user", data["message"])
         self.assertEqual(self.git("branch", "--format=%(refname:short)"), "main")
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
 
     def test_ids_and_status_see_specs_on_other_branches(self):
         self.repo()
-        self.js("branch", "SPC-001")
-        self.js("new", "spec")
-        self.git("add", ".es")
-        self.git("commit", "-qm", "spec")
-        self.git("switch", "-q", "main")
+        self.spec_on_branch("SPC-001")
         self.assertEqual(self.js("id", "spc")[1]["id"], "SPC-002")
         self.write(".es/backlog/s.md", "# B\n\n## Items\n\n### SPC-001 — x\n")
         item = self.js("backlog")[1]["items"][0]
-        self.assertEqual((item["status"], item["branch"]), ("spec", "es/SPC-001"))
+        self.assertEqual((item["status"], item["branch"]), ("spec", "feature/SPC-001-x"))
 
 
 class Sync(unittest.TestCase):

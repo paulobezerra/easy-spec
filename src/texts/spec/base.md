@@ -2,7 +2,7 @@
 
 ## Steps
 1. ID: the backlog item's or the source's, unchanged. Otherwise `es.py id <front>` (`spc` when there is no front).
-2. `es.py branch <ID>` (it does nothing when git belongs to the user).
+2. `es.py branch <ID> --type <type> --title "<short title>"`, with the main type of the request (it does nothing when git belongs to the user).
 3. `es.py new spec --id <ID> --title "<title>"`, then fill the file. Keep the headings in English; write the content in the user's language.
 4. `es.py check <ID>` and fix what it reports.
 5. If `git: agent`, commit the spec. Tell the user the next command: es-code <ID>. Do not ask for approval.
