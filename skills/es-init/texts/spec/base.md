@@ -9,7 +9,7 @@ Only the template's sections, no code design. Headings in English, content in th
 ## Criteria
 - `- C01 [type] action -> expected result`, testable by you, with the exact result, taken from the request or the project.
 - Every requirement of the user, a requested technology included. Nothing nobody asked for: cover the failures of the requested behavior only, and mention other problems to the user instead.
-- Choose a proof type only if it can run end to end, sign-in and data included; say in Context how to get that access. Else another type, or ask.
+- A proof that needs the running app or a sign-in: run that access now and put the command that worked in Context. Not run or failed: another type, or ask. `ui` needs a browser driver in the project or in the request.
 - `[general]` also says how: `- C01 [general] action (proof: how) -> result`. No way to prove it: ask, suggesting a rewrite.
 - A value, limit, format, message, status or behavior nobody defined is a gap. For input, say what is accepted and what is rejected.
 

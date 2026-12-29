@@ -7,7 +7,7 @@ All its tests in one turn; run once, each failing for the right reason; all its 
 Each turn rereads everything: read the files the spec's Context names in one command, limit commands that can hang, keep only summary and errors of long output.
 
 ## Proof
-Use the type and method in the spec; never change them: if one cannot run, that is a missing decision. Observed differs from the criterion, even slightly: `PENDING`, with what you observed.
+Use the type and method in the spec; never change them. If one cannot run as Context says, try once, then `PENDING`: never hack or reverse-engineer a way in. Observed differs from the criterion, even slightly: `PENDING`, with what you observed.
 
 ## Exactly the spec
 Add or change no behavior, scope, technology, criterion or refactoring; report other problems. For input no criterion names, use the simplest rule that meets the criteria, restrict nothing more, and say in one line of your final answer what you assumed.
