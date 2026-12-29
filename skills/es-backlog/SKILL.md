@@ -7,7 +7,7 @@ description: Turn a readable source (a file, pasted text, something read through
 
 Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, say that the easy-spec set is incomplete, tell the user to reinstall it as the easy-spec README says, and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
 
-1. Start: read the project file, the config values and the current backlog in one command:
+1. Start: read the project file, the four options and the current backlog in one command:
    `cat .es/project.md; python3 <folder>/scripts/es.py config; python3 <folder>/scripts/es.py backlog`
    If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request.
    **Status only:** if the user just asks where the backlog stands, answer with the lines `backlog` printed (`backlog <front>` for one front), as printed, and stop: add nothing, write nothing, commit nothing.
@@ -59,4 +59,4 @@ Ask all at once, before writing, with your tool for questions with options, if y
 
 With `GIT=agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free; `checkout` and `restore` change it too, so to undo something, edit the file). With `GIT=user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.
 
-`.es/config.env` is read and written only by the tool: never open or edit it; each step gives the values needed. Write every artifact, title, front name and commit message in `ARTIFACT_LANGUAGE`, whatever language the source or the conversation uses; section headings, key names, Conventional Commits types and `PENDING` stay in English. The item labels above are written in that language too.
+`.es/config.env` holds only four fixed options (who handles git, the base branch, whether to write documentation, the artifact language) and the tool refuses any other key; only the tool reads and writes it: never open or edit it; each step gives the options needed. Write every artifact, title, front name and commit message in `ARTIFACT_LANGUAGE`, whatever language the source or the conversation uses; section headings, key names, Conventional Commits types and `PENDING` stay in English. The item labels above are written in that language too.
