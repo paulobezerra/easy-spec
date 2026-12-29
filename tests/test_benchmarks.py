@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 BENCH = REPO / "benchmarks"
@@ -282,6 +283,26 @@ class Cells(unittest.TestCase):
     def test_no_tokens_later_or_with_one_scenario_does_not_stop(self):
         self.assertEqual(len(self.run_batches([], lambda name: None if name.startswith("improvement") else 1)), 9)
         self.assertEqual(len(self.run_batches(["planted-defect:easy-spec:codex"], lambda name: None)), 1)
+
+
+class Main(unittest.TestCase):
+    """run.main with Docker and the cells replaced."""
+
+    def test_runs_the_cells_named_in_the_command_line(self):
+        ran, networks = [], []
+
+        def run_cell(base, name, args):
+            ran.append((base.name, name, args.image))
+            return {"cli": name.split(":")[2], "tokens": 1}
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.multiple(
+                run, RUNS=Path(tmp), cell=run_cell, materialize=lambda scenario, dest: None,
+                docker=lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, "sha256:abc\n", ""),
+                network_up=networks.append, network_down=lambda cli: ""), \
+                mock.patch.object(sys, "argv", ["run.py", "label", "improvement:easy-spec:codex"]):
+            run.main()
+        self.assertEqual(ran, [("label", "improvement:easy-spec:codex", "abc")])
+        self.assertEqual(networks, ["codex"])
 
 
 class Stages(unittest.TestCase):

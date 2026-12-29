@@ -184,6 +184,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('label')
     parser.add_argument('cells', nargs='*')
+    args = parser.parse_args()
     try:
         cells = select(args.cells)
     except ValueError as error:
