@@ -13,8 +13,8 @@ Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` 
 3. Only after the user answered your questions, create the spec (ID, branch and file at once). `--id` for an ID from the source, `--front` for a backlog front, neither otherwise:
    `python3 <folder>/scripts/es.py new spec --type bug --title "Cap late fees per customer"`
 4. That call just made a new file holding only the template it printed, so there is nothing to read again: fill in that new file whole, in one command (`cat > <file> <<'EOF'`).
-5. Commit, with the ID and file it printed:
-   `python3 <folder>/scripts/es.py commit --type docs --id SPC-001 --message "add spec" .es/specs/SPC-001/spec.md`
+5. Commit, with the ID and file it printed (use that path, never one you build):
+   `python3 <folder>/scripts/es.py commit --type docs --id SPC-001 --message "add spec" .es/specs/SPC-001-<title>/spec.md`
 
 With `GIT=agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free; `checkout` and `restore` change it too, so to undo something, edit the file). With `GIT=user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.
 

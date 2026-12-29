@@ -36,13 +36,14 @@ def setup():
     sh('git', 'remote', 'add', 'origin', '/tmp/origin.git'); sh('git', 'push', '-q', '-u', 'origin', 'main')
 
 def specs():
-    """IDs of the specs written, in the working tree or committed on any local branch."""
-    found = {p.parent.name for p in pathlib.Path(WS, '.es/specs').glob('*/spec.md')}
+    """IDs of the specs written, in the working tree or committed on any local branch. The folder also
+    carries the title, so the ID is read from the spec's title line."""
+    texts = [p.read_text() for p in pathlib.Path(WS, '.es/specs').glob('*/spec.md')]
     for branch in sh('git', 'for-each-ref', '--format=%(refname)', 'refs/heads').split():
         for name in sh('git', 'ls-tree', '-r', '--name-only', branch, '--', '.es/specs').split():
             if name.endswith('/spec.md'):
-                found.add(name.split('/')[2])
-    return sorted(found)
+                texts.append(sh('git', 'show', f'{branch}:{name}'))
+    return sorted({m.group(1) for text in texts if (m := re.search(r'(?m)^#\s+(\S+)\s+[—–-]\s', text))})
 
 def delivered(stage, events):
     """Whether the step produced what it is for. When it did not, the agent gets the fixed reply."""

@@ -171,8 +171,60 @@ def folder_name(item_id):
     return value
 
 
+def short_title(title):
+    """The title as folder and branch names end: at most six words and 40 characters."""
+    words = slug(title).split("-")
+    short = words[0]
+    for word in words[1:6]:
+        if len(short) + len(word) >= 40:
+            break
+        short += "-" + word
+    return short
+
+
+def named_after(value, name):
+    """Whether a folder or branch name is this one, alone or followed by a title."""
+    return value == name or value.startswith(name + "-")
+
+
+def owner(folder, text):
+    """The ID a spec folder belongs to, as a folder name: the one in the spec's title line when the
+    folder is named after it, else the folder's own name (ID-only folders)."""
+    heading = next((m.group(1) for line in scan(text, "spec")[0]
+                    if (m := re.match(r"^ {0,3}#\s+(\S.*)$", line))), "")
+    title_id = SEPARATOR.split(heading, maxsplit=1)[0].strip("*` ")
+    if re.search(r"[A-Za-z0-9_]", plain(title_id)) and named_after(folder, folder_name(title_id)):
+        return folder_name(title_id)
+    return folder
+
+
+def specs_in(root, ref=None, name=None):
+    """{folder: owner} of the specs in the working tree or on a branch; with a name, only of the
+    folders named after it."""
+    found = {}
+    if ref is None:
+        for path in (root / ".es" / "specs").glob("*/spec.md"):
+            folder = path.parent.name
+            if not name or named_after(folder, name):
+                found[folder] = owner(folder, inside(root, path).read_bytes().decode("utf-8-sig", "replace"))
+        return found
+    for line in git(root, "ls-tree", "-r", f"refs/heads/{ref}", "--", ".es/specs").stdout.splitlines():
+        meta, _, path = line.partition("\t")
+        parts = path.split("/")
+        if len(parts) == 4 and parts[3] == "spec.md" and (not name or named_after(parts[2], name)):
+            found[parts[2]] = owner(parts[2], git(root, "cat-file", "blob", meta.split()[2]).stdout)
+    return found
+
+
+def spec_folder(root, item_id, ref=None):
+    """The folder holding the spec of this ID, here or on a branch, or None."""
+    name = folder_name(item_id)
+    return min((f for f, o in specs_in(root, ref, name).items() if o == name), default=None)
+
+
 def spec_dir(root, item_id):
-    return root / ".es" / "specs" / folder_name(item_id)
+    """The folder of the ID's spec here; with no spec here, the ID-only path."""
+    return root / ".es" / "specs" / (spec_folder(root, item_id) or folder_name(item_id))
 
 
 # ---------------------------------------------------------------- markdown
@@ -606,18 +658,29 @@ def refused(result):
     return (result.stderr.strip() + "\n" + result.stdout.strip()).strip()
 
 
-def spec_path(item_id):
-    return f".es/specs/{folder_name(item_id)}/spec.md"
-
-
 def named_branches(root, item_id):
-    """Local branches named <type>/<ID> or <type>/<ID>-<anything>. FUN-1 does not match FUN-10."""
-    pattern = re.compile(rf"[^/]+/{re.escape(folder_name(item_id))}(-.*)?")
-    return [b for b in local_branches(root) if pattern.fullmatch(b)]
+    """Local branches named <type>/<ID> or <type>/<ID>-<anything> that are not of a longer ID:
+    FUN-1 matches neither FUN-10 nor the branch of FUN-1-2."""
+    name = folder_name(item_id)
+    branches = local_branches(root)
+    matching = [b for b in branches if re.fullmatch(rf"[^/]+/{re.escape(name)}(-.*)?", b)]
+    if not matching:
+        return []
+    known = specs_in(root, None, name)
+    for branch in branches:
+        known.update(specs_in(root, branch, name))
+
+    def owner_of(branch):
+        tail = branch.split("/", 1)[1]
+        if tail in known:
+            return known[tail]
+        return max((o for o in known.values() if named_after(tail, o)), key=len, default=name)
+
+    return [b for b in matching if owner_of(b) == name]
 
 
 def with_spec(root, branches, item_id):
-    return [b for b in branches if in_ref(root, f"refs/heads/{b}", spec_path(item_id))]
+    return [b for b in branches if spec_folder(root, item_id, b)]
 
 
 def find_branch(root, item_id, base):
@@ -630,7 +693,7 @@ def find_branch(root, item_id, base):
         if len(holding) == 1:
             return holding[0]
         raise Fail(f"More than one branch for {item_id}: {', '.join(named)}.", "Ask the user which one.")
-    if (root / spec_path(item_id)).is_file():
+    if spec_folder(root, item_id):
         return None
     holding = with_spec(root, local_branches(root), item_id)
     if base in holding:
@@ -656,18 +719,11 @@ def make_branch(root, item_id, kind=None, title=None):
         action = "none" if name == current else "switched"
         return {"branch": name, "action": action, "message": f"On {name}."}
     if not kind and not title:
-        if (root / spec_path(item_id)).is_file():
+        if spec_folder(root, item_id):
             return {"branch": current or None, "action": "none",
                     "message": f"No branch is named after {item_id}; its spec is here, so nothing changed."}
         raise Fail(f"No spec for {item_id} in any local branch.", "Write it with es-spec.")
-    words = slug(title or "").split("-")
-    short = words[0]
-    for word in words[1:6]:
-        if len(short) + len(word) < 40:
-            short += "-" + word
-        else:
-            break
-    name = f"{BRANCH_PREFIX[kind]}/{folder_name(item_id)}-{short}"
+    name = f"{BRANCH_PREFIX[kind]}/{folder_name(item_id)}-{short_title(title or '')}"
     needed = (".es/project.md", CONFIG)
     both = " and ".join(needed)
     if base in local_branches(root) and all(in_ref(root, f"refs/heads/{base}", f) for f in needed):
@@ -698,7 +754,8 @@ def make_commit(root, kind, item_id, message, files, footers=()):
             raise Fail("Name the files to commit. Copy:\n  " + call("commit"))
     problems, pending = check_before_commit(root, item_id, files)
     note = f" PENDING: {', '.join(pending)}." if pending else ""
-    spec_of = [Path(f).parent.name for f in files if Path(f).name == "spec.md" and ".es" in Path(f).parts]
+    owners = specs_in(root)
+    spec_of = [owners.get(Path(f).parent.name, Path(f).parent.name) for f in files if Path(f).name == "spec.md" and ".es" in Path(f).parts]
     after = f" Next step: es-code {item_id or spec_of[0]}" if kind == "docs" and spec_of else ""
     if problems:
         return {"commit": None, "action": "none", "errors": problems, "pending": pending,
@@ -746,8 +803,10 @@ def used_ids(root):
         headings(inside(root, path).read_bytes().decode("utf-8", "replace"))
     for path in (root / ".es").glob("specs/*"):
         ids.add(path.name)
+    ids.update(specs_in(root).values())
     if git_is_agents(root):
         for branch in local_branches(root):
+            ids.update(specs_in(root, branch).values())
             listed = git(root, "ls-tree", "-r", "--name-only", f"refs/heads/{branch}", "--", ".es")
             for name in listed.stdout.splitlines():
                 parts = name.split("/")
@@ -775,6 +834,9 @@ def item_status(root, item_id):
         holding = with_spec(root, named_branches(root, item_id), item_id) or \
             with_spec(root, local_branches(root), item_id)
         ref = holding[0] if holding else None
+        if ref:
+            folder = root / ".es" / "specs" / spec_folder(root, item_id, ref)
+            spec, proofs = folder / "spec.md", folder / "proofs.md"
     if not spec.is_file() and not ref:
         return {"status": "no-spec", "pending": []}
 
@@ -899,9 +961,9 @@ def new_spec(root, options):
     item_id = (options.get("id") or next_id(root, options.get("front") or "spc")).strip()
     if "\n" in item_id:
         raise Fail("The ID has a line break.", "Give the ID on one line.")
-    path = spec_dir(root, item_id) / "spec.md"
+    path = root / ".es" / "specs" / f"{folder_name(item_id)}-{short_title(title)}" / "spec.md"
     holding = with_spec(root, local_branches(root), item_id) if git_is_agents(root) else []
-    if path.is_file() or holding:
+    if spec_folder(root, item_id) or path.is_file() or holding:
         where = f" on branch {', '.join(holding)}" if holding else ""
         raise Fail(f"{item_id} already has a spec{where}.", "Use another ID, or start it with es-code.")
     branch = make_branch(root, item_id, kind, title) if git_is_agents(root) else None
@@ -914,7 +976,7 @@ def new_spec(root, options):
 
 
 def require_spec(root, item_id):
-    if (root / spec_path(item_id)).is_file() or not git_is_agents(root):
+    if spec_folder(root, item_id) or not git_is_agents(root):
         return
     holding = with_spec(root, local_branches(root), item_id)
     if holding:
