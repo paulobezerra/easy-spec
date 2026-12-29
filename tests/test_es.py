@@ -260,7 +260,7 @@ class Files(Base):
     def test_new_prints_the_template_to_write_over(self):
         out = self.es("new", "spec", "--type", "bug", "--title", "t").stdout
         self.assertIn("## Acceptance criteria", out)
-        self.assertIn("without reading it first", out)
+        self.assertIn("nothing to read again", out)
 
     def test_start_creates_the_record_and_shows_the_spec(self):
         self.project()

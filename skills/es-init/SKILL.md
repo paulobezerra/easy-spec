@@ -13,7 +13,7 @@ Tool: `python3 <this skill's folder>/scripts/es.py`, from the project root. Belo
 3. Write the values, all five keys (`config` alone shows the current ones; `config KEY=value` changes one):
    `python3 <folder>/scripts/es.py config GIT=agent BASE_BRANCH=main VERIFY_ON_COMMIT=no VERIFY_DOCS=no ARTIFACT_LANGUAGE=en`
    `.es/config.env` is versioned, holds no secret and goes in the commit.
-4. Create `.es/project.md` (skip when it exists). The call prints the template: write the whole file over it in one command, without reading it first:
+4. Write `.es/project.md`. If it already exists, read it and change only what changed, keeping the rest. Otherwise create it: the call makes a new file holding only the template it prints, so there is nothing to read again; fill in that new file whole, in one command:
    `python3 <folder>/scripts/es.py new project`
    Keep it short: only what changes how specs and code are written.
 5. Commit; it checks the files first:

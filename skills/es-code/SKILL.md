@@ -5,14 +5,14 @@ description: Implement an easy-spec spec and record a proof for every acceptance
 
 # es-code
 
-Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, show `npx skills add paulobezerra/easy-spec --skill '*'` and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
+Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, say that the easy-spec set is incomplete, tell the user to reinstall it as the easy-spec README says, and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
 
 1. Start: it switches to the spec's branch, checks the spec, creates the proof record and prints both, followed by the order of work for its task types and the rules for its proof types; follow them. Read the project file in the same command:
    `cat .es/project.md; python3 <folder>/scripts/es.py start SPC-001`
    If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request. Suggest es-spec only if `start` says there is no spec.
 2. Only when a wave has parallel tasks, also get:
    `python3 <folder>/scripts/es.py help subagents`
-3. At the end, write `proofs.md` whole in one command, without reading it (`start` printed it), then one commit with every file you created, changed or deleted, `proofs.md` included:
+3. At the end, fill in this spec's `proofs.md`, the record `start` keeps for it, whole in one command: `start` printed all it holds, so there is nothing to read again. Then one commit with every file you created, changed or deleted, `proofs.md` included:
    `python3 <folder>/scripts/es.py commit --type fix --id SPC-001 --message "cap late fees per customer" lib/fees.js test/fees.test.js .es/specs/SPC-001/proofs.md`
 
 With `GIT=agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free; `checkout` and `restore` change it too, so to undo something, edit the file). With `GIT=user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.

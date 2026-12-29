@@ -1065,7 +1065,8 @@ def run(argv):
             data = new(root, params, options)
             text = data.pop("message", None) or f"Created {data['file']}."
             if params[0] in ("project", "spec"):
-                text += ("\nWrite the whole file in one command (cat > file <<'EOF'), without reading it first:"
+                text += ("\nThis call just made the file, holding only the template below, so there is nothing "
+                         "to read again. Fill in that new file whole, in one command (cat > file <<'EOF'):"
                          f"\n\n{(root / data['file']).read_text(encoding='utf-8')}")
         elif command == "start" and len(params) == 1:
             data, text = start(root, params[0])

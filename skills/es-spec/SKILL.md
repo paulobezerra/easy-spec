@@ -5,14 +5,14 @@ description: Write a short spec with testable acceptance criteria, tasks and wav
 
 # es-spec
 
-Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, show `npx skills add paulobezerra/easy-spec --skill '*'` and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
+Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, say that the easy-spec set is incomplete, tell the user to reinstall it as the easy-spec README says, and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
 
 1. Read `.es/project.md` and the request (a backlog item is in `.es/backlog/`). If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request.
 2. Get the rules, naming every type that applies (`new`, `improvement`, `bug`, `refactor`, `no-code`, or `general` when none fits), and follow them:
    `python3 <folder>/scripts/es.py spec bug`
 3. Only after the user answered your questions, create the spec (ID, branch and file at once). `--id` for an ID from the source, `--front` for a backlog front, neither otherwise:
    `python3 <folder>/scripts/es.py new spec --type bug --title "Cap late fees per customer"`
-4. It prints the template: write the whole file over it in one command (`cat > <file> <<'EOF'`), without reading it first.
+4. That call just made a new file holding only the template it printed, so there is nothing to read again: fill in that new file whole, in one command (`cat > <file> <<'EOF'`).
 5. Commit, with the ID and file it printed:
    `python3 <folder>/scripts/es.py commit --type docs --id SPC-001 --message "add spec" .es/specs/SPC-001/spec.md`
 
