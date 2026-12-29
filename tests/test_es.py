@@ -160,6 +160,19 @@ class Check(Base):
         code, data = self.js("check", "SPC-001")
         self.assertEqual((code, data["errors"]), (0, []))
 
+    def test_waves_and_tasks_must_match(self):
+        text = SPEC.format(id="SPC-001")
+        self.spec(text=text.replace("1. T01", "1. T01, T07"))
+        self.assertIn("cites T07", self.messages(self.js("check", "SPC-001")[1]))
+        more = text.replace("- T01 (C01, C02): add the endpoint", "- T01 (C01): a\n- T02 (C02): b")
+        self.spec(text=more)
+        code, data = self.js("check", "SPC-001")
+        self.assertEqual(code, 1)
+        self.assertIn("T02 is in no wave", self.messages(data))
+        for waves in ("1. T01, T02", "1. T01\n2. T02", "Wave 1: T01-T02"):
+            self.spec(text=more.replace("1. T01", waves))
+            self.assertEqual(self.js("check", "SPC-001")[1]["errors"], [], waves)
+
     def test_structure_errors_name_file_line_and_fix(self):
         text = SPEC.format(id="SPC-001").replace("## Context\nDemo.\n\n", "")
         text = text.replace("- C02 [unit] two equal urls -> same code", "- C02 [magic] two equal urls\n- loose one")

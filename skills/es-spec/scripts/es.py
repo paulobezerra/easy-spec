@@ -306,6 +306,15 @@ def proof_types():
     return (TEXTS / "proof-types.txt").read_text(encoding="utf-8").split()
 
 
+def references(letter, text):
+    """Codes such as C01 or T02 named in a text, ranges expanded."""
+    found = set()
+    for first, last in re.findall(rf"\b{letter}(\d+)\s*(?:-|–|\.\.)\s*{letter}(\d+)\b", text):
+        found.update(range(int(first), min(int(last), int(first) + 200) + 1))
+    found.update(int(n) for n in re.findall(rf"\b{letter}(\d+)\b", text))
+    return {f"{letter}{n:02d}" for n in found}
+
+
 def parse_spec(root, path):
     doc = Doc(root, path, "spec")
     if not any(re.match(r"^#\s+\S", line) and SEPARATOR.search(line) for line in doc.lines):
@@ -332,23 +341,31 @@ def parse_spec(root, path):
     if part and not criteria:
         doc.add(part[0], "No acceptance criteria.", "Add '- C01 [type] action -> expected result'.")
 
-    covered = set()
+    covered, tasks = set(), {}
     part = doc.section("Tasks")
     for number, text in entries(part[1]) if part else []:
         match = TASK.match(text)
         if not match:
             continue
         rest = match.group(2)
+        tasks[f"T{int(match.group(1)):02d}"] = number
         group = re.search(r"\(([^)]*\bC\d+[^)]*)\)", rest)
         cited_in = group.group(1) if group else rest
-        cited = set()
-        for first, last in re.findall(r"\bC(\d+)\s*(?:-|–|\.\.)\s*C(\d+)\b", cited_in):
-            cited.update(code(n) for n in range(int(first), min(int(last), int(first) + 200) + 1))
-        cited.update(code(n) for n in re.findall(r"\bC(\d+)\b", cited_in))
+        cited = references("C", cited_in)
         for name in sorted(cited - set(criteria)):
             doc.add(number, f"Task T{int(match.group(1)):02d} cites {name}, which does not exist.",
                     "Cite an existing criterion.")
         covered |= cited
+    scheduled = set()
+    part = doc.section("Waves")
+    for number, line in part[1] if part else []:
+        named = references("T", line)
+        for name in sorted(named - set(tasks)):
+            doc.add(number, f"A wave cites {name}, which is not a task.", "Cite an existing task.")
+        scheduled |= named
+    for name, number in tasks.items():
+        if name not in scheduled:
+            doc.add(number, f"{name} is in no wave.", "Add it to a wave in '## Waves'.")
     for name, number in criteria.items():
         if name not in covered:
             doc.add(number, f"{name} has no task.", "Cite it in a task: '- T01 (" + name + "): ...'.")
