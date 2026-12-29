@@ -78,8 +78,16 @@ def read_transcript(text):
     return commands, result
 
 
+def tool_calls(command):
+    """Arguments of each es.py call, also when the path was put in a shell variable."""
+    names = re.findall(r"\b(\w+)=[\"']?[^\s\"';]*es\.py", command)
+    text = re.sub(r"\b\w+=[\"']?[^\s\"';]*es\.py[\"']?", "", command)
+    tool = "|".join([r"es\.py[\"']?", *[rf"\$\{{?{n}\b\}}?[\"']?" for n in names]])
+    return [m.strip() for m in re.findall(rf"python3?[ \t]+(?:-\w+[ \t]+)*\S*(?:{tool})[ \t]+([^;&|<>\n]+)", text)]
+
+
 def summary(commands, result):
-    calls = [m.strip().strip('"') for c in commands for m in re.findall(r"es\.py[\"']?\s+([^;&|\n]+)", c)]
+    calls = [call for command in commands for call in tool_calls(command)]
     outside = [f"git {sub}{rest}".strip() for c in commands for _, sub, rest in GIT_CALL.findall(c)
                if writes_git(sub, rest)]
     used = (result.get("modelUsage") or {}).values()
