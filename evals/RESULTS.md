@@ -39,3 +39,8 @@ claude-sonnet-5-6, 1 run each. Tokens are total / new, in thousands.
   database upgrade it, which no criterion asks for; it said so in its answer.
 
 The benchmark was not run: the instruction was to stop if any scenario failed.
+
+spec-bug repeated after the fix to the bug text (claude-sonnet-5-6, 1 run): **passed with reservation**.
+136.6 / 15.5, 18 s, `spec bug`, `new spec`, `commit`. It asked nothing and wrote the spec. Its final answer
+only announced a summary and ended, without naming `es-code SPC-001`. It did not mention the hash collisions
+that the first run of the day found.
