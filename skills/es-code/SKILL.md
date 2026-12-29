@@ -12,8 +12,8 @@ Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` 
    If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request. Suggest es-spec only if `start` says there is no spec.
 2. Only when a wave has parallel tasks, also get:
    `python3 <folder>/scripts/es.py help subagents`
-3. At the end, fill in this spec's `proofs.md`, the record `start` keeps for it, whole in one command: `start` printed all it holds, so there is nothing to read again. Then one commit with every file you created, changed or deleted, `proofs.md` included:
-   `python3 <folder>/scripts/es.py commit --type fix --id SPC-001 --message "cap late fees per customer" lib/fees.js test/fees.test.js .es/specs/SPC-001/proofs.md`
+3. At the end, fill in this spec's `proofs.md`, the record `start` keeps for it, whole in one command: `start` printed all it holds, so there is nothing to read again. Then one commit with every file you created, changed or deleted, `proofs.md` included, at the path `start` printed, never one you build:
+   `python3 <folder>/scripts/es.py commit --type fix --id SPC-001 --message "cap late fees per customer" lib/fees.js test/fees.test.js .es/specs/SPC-001-<title>/proofs.md`
 
 With `GIT=agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free; `checkout` and `restore` change it too, so to undo something, edit the file). With `GIT=user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.
 

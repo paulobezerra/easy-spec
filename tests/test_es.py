@@ -244,7 +244,7 @@ class Files(Base):
 
     def test_source_id_is_kept_and_only_the_folder_is_adapted(self):
         code, data = self.make_spec("--id", "PROJ/12")
-        self.assertEqual((data["id"], data["file"]), ("PROJ/12", ".es/specs/PROJ-12/spec.md"))
+        self.assertEqual((data["id"], data["file"]), ("PROJ/12", ".es/specs/PROJ-12-short-links/spec.md"))
         self.assertIn("# PROJ/12", (self.root / data["file"]).read_text(encoding="utf-8"))
 
     def test_nothing_is_written_outside_the_project(self):
@@ -255,7 +255,7 @@ class Files(Base):
             self.assertEqual(code, 1)
             self.assertEqual(os.listdir(outside), [])
             (self.root / ".es/specs").unlink()
-        self.assertEqual(self.make_spec("--id", "../../x")[1]["file"], ".es/specs/x/spec.md")
+        self.assertEqual(self.make_spec("--id", "../../x")[1]["file"], ".es/specs/x-short-links/spec.md")
 
     def test_new_prints_the_template_to_write_over(self):
         out = self.es("new", "spec", "--type", "bug", "--title", "t").stdout
@@ -721,6 +721,109 @@ class Git(Base):
         self.write(".es/backlog/s.md", "# B\n\n## Items\n\n### SPC-001 — x\n")
         item = self.js("backlog")[1]["items"][0]
         self.assertEqual((item["status"], item["branch"]), ("spec", "feature/SPC-001-x"))
+
+
+class TitledFolders(Base):
+    git, identify, repo = Git.git, Git.identify, Git.repo
+    current, make, commit = Git.current, Git.make, Git.commit
+
+    def filled(self, folder, item_id):
+        self.write(f".es/specs/{folder}/spec.md", SPEC.format(id=item_id))
+
+    def committed_spec(self, item_id, title, old=False):
+        """A spec committed on its own branch, titled or ID-only, and main checked out."""
+        file = Path(self.make(item_id, title=title)[1]["file"])
+        folder = file.parent.name
+        if old:
+            (self.root / file).unlink()
+            (self.root / file).parent.rmdir()
+            folder = item_id
+        self.filled(folder, item_id)
+        self.git("add", ".es")
+        self.git("commit", "-qm", item_id)
+        self.git("switch", "-q", "main")
+        return folder
+
+    def test_new_spec_folder_carries_the_title(self):
+        for owner in ("agent", "user"):
+            with self.subTest(owner):
+                self.setUp()
+                self.repo(owner=owner)
+                code, data = self.make_spec("--id", "SPC-001")
+                self.assertEqual((code, data["file"]), (0, ".es/specs/SPC-001-short-links/spec.md"))
+                branch = "feature/SPC-001-short-links" if owner == "agent" else None
+                self.assertEqual(data["branch"], branch)
+                self.assertEqual(self.current(), branch or "main")
+                before = self.git("branch", "--format=%(refname:short)")
+                self.assertEqual(self.make_spec("--id", "SPC-002", title="!!!")[0], 1)
+                self.assertEqual(os.listdir(self.root / ".es/specs"), ["SPC-001-short-links"])
+                self.assertEqual(self.git("branch", "--format=%(refname:short)"), before)
+
+    def test_calls_find_titled_and_old_folders_by_id(self):
+        for old in (False, True):
+            with self.subTest(old=old):
+                self.setUp()
+                self.repo()
+                folder = self.committed_spec("SPC-001", "Short links", old=old)
+                self.write(".es/backlog/s.md", "# B\n\n## Items\n\n### SPC-001 — x\n")
+                item = self.js("backlog")[1]["items"][0]
+                self.assertEqual((item["status"], item["branch"]), ("spec", "feature/SPC-001-short-links"))
+                self.assertIn("is on branch", self.messages(self.js("check", "SPC-001")[1]))
+                code, data = self.js("start", "SPC-001")
+                self.assertEqual((code, data["spec"], data["proofs"]),
+                                 (0, f".es/specs/{folder}/spec.md", f".es/specs/{folder}/proofs.md"))
+                self.assertEqual(self.js("check", "SPC-001")[1]["pending"], ["C01", "C02"])
+                item = self.js("backlog")[1]["items"][0]
+                self.assertEqual((item["status"], item["pending"]), ("pending", ["C01", "C02"]))
+                code, data = self.commit(data["proofs"], item_id="SPC-001")
+                self.assertEqual((code, data["pending"]), (0, ["C01", "C02"]))
+
+    def test_committing_a_new_spec_names_only_the_id(self):
+        self.repo()
+        file = self.make_spec("--id", "SPC-001")[1]["file"]
+        self.filled("SPC-001-short-links", "SPC-001")
+        for item_id in ("SPC-001", None):
+            code, data = self.commit(file, kind="docs", item_id=item_id, message=f"add spec {item_id}")
+            self.assertEqual(code, 0, data)
+            self.assertIn("Next step: es-code SPC-001\n", data["message"])
+            self.write(file, SPEC.format(id="SPC-001") + "\n")
+
+    def test_used_ids_are_seen_in_titled_and_old_folders(self):
+        for old in (False, True):
+            for here in (False, True):
+                with self.subTest(old=old, here=here):
+                    self.setUp()
+                    self.repo()
+                    self.committed_spec("SPC-001", "Short links", old=old)
+                    if here:
+                        self.git("switch", "-q", "feature/SPC-001-short-links")
+                    self.assertEqual(self.js("id", "spc")[1]["id"], "SPC-002")
+                    before = self.git("status", "--porcelain", "-uall")
+                    code, data = self.make_spec("--id", "SPC-001", title="Other title")
+                    self.assertEqual(code, 1)
+                    self.assertIn("already has a spec", self.messages(data))
+                    self.assertEqual(self.git("status", "--porcelain", "-uall"), before)
+                    self.assertNotIn("other-title", self.git("branch", "--format=%(refname:short)"))
+
+    def test_similar_ids_are_not_mistaken(self):
+        self.repo()
+        specs = (("FUN-1", "2 factor"), ("FUN-10", "ten"), ("FUN-1-2", "nested"))
+        for item_id, title in specs:
+            self.committed_spec(item_id, title)
+        code, data = self.js("start", "FUN")
+        self.assertEqual((code, self.current()), (1, "main"))
+        self.assertIn("No spec for FUN in any local branch", self.messages(data))
+        for item_id, title in specs:
+            self.git("switch", "-q", "main")
+            code, data = self.js("start", item_id)
+            tail = f"{item_id}-{title.replace(' ', '-')}"
+            self.assertEqual((code, data["branch"], data["spec"]),
+                             (0, f"feature/{tail}", f".es/specs/{tail}/spec.md"), data)
+            (self.root / data["proofs"]).unlink()
+        self.git("switch", "-q", "main")
+        code, data = self.make_spec("--id", "FUN", title="Own")
+        self.assertEqual((code, data["branch"], data["file"]),
+                         (0, "feature/FUN-own", ".es/specs/FUN-own/spec.md"), data)
 
 
 if __name__ == "__main__":
