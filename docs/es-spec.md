@@ -1,6 +1,6 @@
 # es-spec
 
-Specs: EAS-001
+Specs: EAS-001, EAS-006
 Files: skills/es-spec/SKILL.md, skills/es-init/templates/spec.md, skills/es-init/texts/spec/base.md, skills/es-init/texts/spec/bug.md, skills/es-init/texts/spec/general.md, skills/es-init/texts/spec/improvement.md, skills/es-init/texts/spec/new.md, skills/es-init/texts/spec/no-code.md, skills/es-init/texts/spec/refactor.md, skills/es-init/scripts/es.py, tests/test_es.py
 
 ## Purpose
@@ -12,6 +12,13 @@ For whoever wants to specify work before doing it: `es-spec` turns a request or 
 The agent reads `.es/project.md` and the request, gets the rules of the types that apply (`spec <type>...`), settles every doubt with the user, creates the spec (`new spec`), fills it in and commits it. It ends by naming `es-code <ID>`; there is no approval step.
 
 Types: `new`, `improvement`, `bug`, `refactor`, `no-code` (documentation, prompt, configuration) and `general`.
+
+### Values
+The agent weighs the work by four values, printed by `spec`: first whether it is right (Efficient: does it solve the problem? Effective: does it match the initial need?), only then what it costs (Agile: is there a faster way? Economical: is it more than needed?). It uses them silently: no alternatives invented to compare, no discarded options listed, no value analysis written.
+
+- When one solution stands out, the normal case, it goes on with it.
+- When only one works, even slow or expensive, it goes on and warns of the cost only if that can change the user's decision.
+- It asks only when two right solutions give the user different results and neither the request nor the project says which is preferred.
 
 ### Creating the spec
 `new spec --type <type> --title "<title>" [--id <ID> | --front <front>]`

@@ -1,6 +1,6 @@
 # es-verify
 
-Specs: EAS-002
+Specs: EAS-002, EAS-006
 Files: skills/es-verify/SKILL.md, skills/es-init/scripts/es.py, skills/es-init/texts/verify/base.md, tests/test_es.py, skills/es-init/templates/document.md
 
 ## Purpose
@@ -36,6 +36,8 @@ With `GIT=user` only what is in the folder counts: no branch and no history is r
 - `VERIFY_DOCS=yes`: `docs/` outranks the specs. A difference that a newer spec explains updates the document; an unexplained one is a problem and that passage does not change, while the rest is updated.
 - `VERIFY_DOCS=no`: only the specs are used and nothing is written.
 - Specs with no document that diverge: the newest wins.
+- The judgment follows the four values (Efficient, Effective, then Agile, Economical), used silently as in `es-spec.md`.
+- A problem of behavior is reported only if someone would meet it in real use; a possible case nobody would live through is left out. Problems of proof and structure are always reported.
 - All problems are found before the answer and listed from the most serious, each with file, line and failing case. Behavior nobody asked for is mentioned apart.
 - A problem that an item of any backlog front already covers is only cited by that item's ID.
 - At the end, one question covers the other problems: send them to the backlog (`es-backlog`), open a fix spec (`es-spec`) or leave them. The answer may differ per problem, and the description is passed on by the agent.
