@@ -923,24 +923,32 @@ def is_document(root, path):
 
 
 def file_entry(value):
-    """A file of a 'Files:' line or argument, as written from the project root."""
-    return unicodedata.normalize("NFC", Path(os.path.normpath(value)).as_posix())
+    """A file or folder of a 'Files:' line or argument, as written from the project root;
+    a folder ends in '/'."""
+    end = "/" if value.endswith(("/", os.sep)) else ""
+    return unicodedata.normalize("NFC", Path(os.path.normpath(value)).as_posix()) + end
 
 
-def project_file(root, name):
-    """The path from the project root of an existing file of the project, or None."""
+def project_entry(root, name):
+    """The entry of an existing file of the project, or of a folder named with a final '/', or None."""
     path = Path(name) if Path(name).is_absolute() else root / name
+    folder = name.endswith(("/", os.sep))
     try:
-        if not path.is_file() or root not in path.resolve().parents:
+        if not (path.is_dir() if folder else path.is_file()) or root not in path.resolve().parents:
             return None
-        return file_entry(Path(os.path.normpath(path)).relative_to(root))
+        return file_entry(Path(os.path.normpath(path)).relative_to(root).as_posix() + ("/" if folder else ""))
     except (OSError, ValueError):
         return None
 
 
+def covers(entries, path):
+    """Whether 'Files:' entries list this path: itself, or a folder holding it."""
+    return path in entries or path.startswith(tuple(e for e in entries if e.endswith("/")))
+
+
 def read_document(root, path):
-    """({"file", "title", "ids", "files"}, problems) of a document. A listed file that is
-    gone is a problem marked "gone": `doc` takes it out."""
+    """({"file", "title", "ids", "files"}, problems) of a document. A listed file or folder
+    that is gone is a problem marked "gone": `doc` takes it out."""
     name = rel(root, path)
     visible = scan(read(root, path), name)[0]
     title = next((line.lstrip("# ").strip() for line in visible if re.match(r"^ {0,3}#{1,6}\s+\S", line)), "")
@@ -967,8 +975,8 @@ def read_document(root, path):
                     continue
                 seen.add(key)
                 lists[label].append(entry if label == "Specs" else key)
-                if label == "Files" and not project_file(root, key):
-                    add(number, f"The listed file {entry} does not exist.",
+                if label == "Files" and not project_entry(root, key):
+                    add(number, f"The listed {'folder' if key.endswith('/') else 'file'} {entry} does not exist.",
                         f"Take it out with: python3 {sys.argv[0]} doc {name}", gone=True)
     return {"file": name, "title": title, "ids": lists["Specs"], "files": lists["Files"]}, problems
 
@@ -1097,16 +1105,19 @@ def add_to_document(root, name, args):
     if broken:
         raise Fail("\n".join(render(p) for p in broken))
     ids, listed = list(old["ids"]), {folder_name(i) for i in old["ids"]}
-    files = [f for f in old["files"] if project_file(root, f)]
+    files = [f for f in old["files"] if project_entry(root, f)]
     for arg in (a.strip() for a in args):
-        file = project_file(root, arg) if arg else None
-        if file and "," not in file and "\n" not in file:
-            if file not in files:
-                files.append(file)
-        elif folder_name(arg) not in listed:
-            if "," in arg or "\n" in arg or not spec_folder(root, arg):
-                raise Fail(f"'{arg}' is neither a file of the project nor an ID with a spec; nothing was written.",
-                           "Check it.")
+        entry = project_entry(root, arg) if arg else None
+        folder = arg.endswith(("/", os.sep))
+        if entry and "," not in entry and "\n" not in entry:
+            if not covers(files, entry):
+                if entry.endswith("/"):  # the folder takes the place of what it holds
+                    files = [f for f in files if not f.startswith(entry)]
+                files.append(entry)
+        elif folder or folder_name(arg) not in listed:
+            if folder or "," in arg or "\n" in arg or not spec_folder(root, arg):
+                raise Fail(f"'{arg}' is not a file of the project, a folder of it ending in '/' or an ID with a "
+                           "spec; nothing was written.", "Check it.")
             listed.add(folder_name(arg))
             ids.append(arg)
     values = {"Specs": ids, "Files": files}
@@ -1131,8 +1142,10 @@ def uncovered(root, covered):
         return None
     if result.returncode != 0:
         return None
-    return [p for p in result.stdout.split("\0") if p and not record_file(p) and (root / p).is_file()
-            and unicodedata.normalize("NFC", p) not in covered]
+    folders = tuple(e for e in covered if e.endswith("/"))
+    tracked = [p for p in result.stdout.split("\0") if p and not record_file(p) and (root / p).is_file()]
+    return [p for p in tracked if (name := unicodedata.normalize("NFC", p)) not in covered
+            and not name.startswith(folders)]
 
 
 # ---------------------------------------------------------------- verify
@@ -1387,7 +1400,7 @@ def verify(root, item_id):
         short = {"file": document["file"], "title": document["title"]}
         if whole or {folder_name(i) for i in document["ids"]} & in_scope:
             linked.append(short)
-        elif crossed.intersection(document["files"]):
+        elif any(covers(document["files"], p) for p in crossed):
             stale.append(short)
     asked = whole and docs_on
     loose = uncovered(root, {f for d in docs for f in d["files"]}) if asked else None

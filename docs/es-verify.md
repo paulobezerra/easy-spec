@@ -30,16 +30,19 @@ The tool in `es-init` does the mechanical work. The agent judges, following `tex
 
 ### Judgment
 
-- `VERIFY_DOCS=yes`: `docs/` outranks the specs. A difference that a newer spec explains updates the document; an unexplained one is a problem and the document does not change.
+- `VERIFY_DOCS=yes`: `docs/` outranks the specs. A difference that a newer spec explains updates the document; an unexplained one is a problem and that passage does not change, while the rest is updated.
 - `VERIFY_DOCS=no`: only the specs are used and nothing is written.
 - Specs with no document that diverge: the newest wins.
-- A problem needs file, line and failing case, and is fixed with `es-code <ID>`. Behavior nobody asked for is mentioned apart.
+- All problems are found before the answer and listed from the most serious, each with file, line and failing case. Behavior nobody asked for is mentioned apart.
+- At the end, one question covers all the problems: send them to the backlog (`es-backlog`), open a fix spec (`es-spec`) or leave them. The answer may differ per problem, and the description is passed on by the agent.
 
 ### Documents
 
-With `VERIFY_DOCS=yes` there is one file per feature in `docs/`. A feature with an open problem is not written or updated.
+With `VERIFY_DOCS=yes` there is one file per feature in `docs/`, describing the code as it is, problems or not. A spec with an open problem stays out of the `Specs:` line, so it is checked again in the next run.
 
-`doc <file under docs/> [ID or file]...` creates or extends the `Specs:` and `Files:` lines and takes out files that no longer exist. A new ID needs a spec; a listed one stays valid after its spec is deleted.
+`doc <file under docs/> [ID, file or folder]...` creates or extends the `Specs:` and `Files:` lines and takes out files and folders that no longer exist. A new ID needs a spec; a listed one stays valid after its spec is deleted.
+
+A folder ends in `/` and covers everything inside it, replacing the files listed there.
 
 A new `.md` or `.mdx` also gets the model: Purpose, Behavior and Limits. `check` and `commit` validate the lines and, in a document that has one, that Purpose and Behavior are filled in and in that order.
 

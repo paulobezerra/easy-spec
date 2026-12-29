@@ -151,6 +151,12 @@ class Config(Base):
         for error in data["errors"]:
             self.assertEqual(error["file"], ".es/config.env")
             self.assertIn("es.py config ", error["fix"])
+        self.write(".es/config.env", config().replace("VERIFY_DOCS=no\n", ""))
+        code, data = self.js("check", ".es/config.env")
+        self.assertEqual(code, 1)
+        self.assertEqual([(e["file"], e["line"], e["message"]) for e in data["errors"]],
+                         [(".es/config.env", 1, "Missing key VERIFY_DOCS (yes or no).")])
+        self.assertIn("es.py config VERIFY_DOCS=", data["errors"][0]["fix"])
         self.write(".es/config.env", "\n" + config())
         self.assertEqual(self.js("check", ".es/config.env")[0], 0)
 
@@ -1004,6 +1010,34 @@ class Verify(Base):
                          "# Links\n\nSpecs: GONE-7\n\nText.\n")
         self.assertEqual(self.js("check", "docs/links.md")[0], 0)
         self.assertEqual(self.js("commit", "--type", "docs", "--message", "m", "docs/links.md")[0], 0)
+
+    def test_a_folder_in_the_files_line_covers_what_is_inside(self):
+        self.repo(VERIFY_DOCS="yes")
+        for name in ("lib/a.py", "lib/deep/b.py", "library.py"):
+            self.write(name, "x\n")
+        self.commit("feat: files")
+        self.assertEqual(self.es("doc", "docs/lib.md", "lib/a.py", "library.py").returncode, 0)
+        self.assertEqual(self.es("doc", "docs/lib.md", "./lib/", "lib/deep/b.py").returncode, 0)
+        path = self.root / "docs/lib.md"
+        self.assertIn("\nFiles: library.py, lib/\n", path.read_text(encoding="utf-8"))
+        self.assertEqual(self.verify()[1]["uncovered"], ["app.txt"])
+        self.write("docs/lib.md", "# Lib\n\nFiles: lib/\n\n## Purpose\np\n\n## Behavior\nb\n")
+        self.assertEqual(self.js("check", "docs/lib.md")[0], 0)
+        self.commit("docs: lib")
+        self.git("switch", "-qc", "work")
+        self.write("lib/deep/new.py", "x\n")
+        self.assertEqual([d["file"] for d in self.verify()[1]["stale"]], ["docs/lib.md"])
+
+        before = path.read_bytes()
+        for bad in ("gone/", "library.py/", "./", "lib"):
+            self.assertEqual(self.es("doc", "docs/lib.md", bad).returncode, 1, bad)
+            self.assertEqual(path.read_bytes(), before, bad)
+        self.write("docs/lib.md", "# Lib\n\nFiles: library.py, gone/\n")
+        code, data = self.js("check", "docs/lib.md")
+        self.assertEqual((code, data["errors"][0]["line"]), (1, 3))
+        self.assertIn("folder gone/ does not exist", data["errors"][0]["message"])
+        self.assertEqual(self.es("doc", "docs/lib.md").returncode, 0)
+        self.assertIn("\nFiles: library.py\n", path.read_text(encoding="utf-8"))
 
     def proof_project(self, *proofs, item_id="FUN-1", types=("unit", "api")):
         text = SPEC.format(id=item_id).replace("C01 [api]", f"C01 [{types[0]}]").replace("C02 [unit]", f"C02 [{types[1]}]")

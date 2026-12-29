@@ -1,6 +1,6 @@
 # benchmarks
 
-Files: benchmarks/.gitignore, benchmarks/README.md, benchmarks/dashboard/overlay/app/dashboard/statements/page.tsx, benchmarks/dashboard/overlay/app/lib/statements-data.ts, benchmarks/dashboard/overlay/app/lib/statements.test.mjs, benchmarks/dashboard/overlay/app/lib/statements.ts, benchmarks/dashboard/overlay/scripts/seed.mjs, benchmarks/dashboard/prepare.py, benchmarks/docker/cell.py, benchmarks/docker/judge.py, benchmarks/docker/proxy.py, benchmarks/docker/start-db.sh, benchmarks/metrics.py, benchmarks/profile.py, benchmarks/reports/2026-12-29-profile.md, benchmarks/reports/2026-12-29-v2.md, benchmarks/reports/2026-12-29-v3.md, benchmarks/reports/2026-12-29-v4.md, benchmarks/reports/2026-12-29-v5.md, benchmarks/reports/2026-12-29-v6.md, benchmarks/reports/2026-12-29.md, benchmarks/run.py, benchmarks/scenarios.py, benchmarks/scenarios/improvement/hidden.cjs, benchmarks/scenarios/improvement/request.md, benchmarks/scenarios/lib/dashboard.cjs, benchmarks/scenarios/lib/judge.cjs, benchmarks/scenarios/new-application/hidden.cjs, benchmarks/scenarios/new-application/request.md, benchmarks/scenarios/new-application/skeleton/.gitignore, benchmarks/scenarios/new-application/skeleton/package.json, benchmarks/scenarios/planted-defect/defect.json, benchmarks/scenarios/planted-defect/hidden.cjs, benchmarks/scenarios/planted-defect/request.md
+Files: benchmarks/
 
 ## Purpose
 For whoever maintains easy-spec: compares it with Claude Code's plan mode on the same requests, hidden tests, model and limits.
