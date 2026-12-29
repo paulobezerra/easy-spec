@@ -1,0 +1,28 @@
+# Project: easy-spec
+
+## Settings
+- git: agent
+- base-branch: main
+- verify-on-commit: yes
+- verify-docs: yes
+
+## Context
+Spec-driven development skills for coding agents, installed together with `npx skills add`. Python 3, standard library only.
+
+- `skills/es-init`: holds the only copy of the tool (`scripts/es.py`), the `templates/` and the `texts/`.
+- `skills/es-spec`, `skills/es-code`: only a `SKILL.md` that calls the tool in `es-init`.
+- `tests/test_es.py`: tool tests.
+- `evals/`: agent scenarios (`python3 evals/run.py <scenario> --model <model>`).
+- `benchmarks/`: comparison with plan mode (`python3 benchmarks/run.py <label>`), rounds recorded in `benchmarks/reports/`.
+
+## Practices
+- The tool only joins ready-made texts and does mechanical work: it never judges a spec, searches or uses the network.
+- Code, skills, texts and documentation are written in English.
+- Commits follow Conventional Commits.
+- Evals and benchmarks spend tokens: ask the user before running them.
+
+## Checks
+python3 -m unittest discover -s tests
+
+## Test requirements
+none
