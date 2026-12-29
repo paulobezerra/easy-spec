@@ -51,14 +51,18 @@ No proof run, because it needs tokens: that the saved Codex and Antigravity logi
 - C10 [unit] `report.py` on 9 recorded cells -> two tables of runs and two of pairs, without and with es-verify, with easy-spec over sdd-lite, speckit and openspec for all tokens, new tokens and seconds, computed as in that `report.py`
 - C11 [unit] `report.py` on cells with one missing and one without a token total -> both are named as not measured, never shown as zero, and left out of the pairs, whose `n` says how many remain
 - C12 [unit] `report.py` where a CLI version, model or image id differs from the reference -> the conditions section names the item with both values; with none different it says so; in both cases it declares the sentence that names the command as a difference and says that a change of the model behind a name cannot be detected
+- C13 [unit] `profile.py` on a Claude cell whose log ends in half a line -> exit 0, the step's row comes from the complete lines
+- C14 [unit] `profile.py` on a label with Codex and Antigravity cells -> under each of them only the notice that it reads only Claude Code logs, no table and no zeros; the Claude cell keeps its table
 
 ## Tasks
 - T01 [bug] (C05, C06): ignore the incomplete line in `evals/run.py` and `benchmarks/docker/cell.py`, with the test of C06
 - T02 [improvement] (C01, C02, C03, C04, C07, C08): models configuration, three CLIs, es-verify stage with snapshot and own cut, and the fake CLIs; dry runs of C01 to C05, C07 and C08
 - T03 [improvement] (C09, C10, C11, C12): reference data, `report.py` and its tests
 - T04 [no-code]: `benchmarks/README.md` and the benchmarks line of `.es/project.md`
+- T05 [bug] (C02, C13, C14): after es-verify, the C02 test fails when es-verify's seconds reach the row without it, and `benchmarks/profile.py` handles cut and non-Claude cells
 
 ## Waves
 1. T01
 2. T02
 3. T03, T04
+4. T05

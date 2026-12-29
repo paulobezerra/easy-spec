@@ -52,7 +52,10 @@ def stage(path):
     for line in path.read_text(errors='replace').splitlines():
         if not line.startswith('{'):
             continue
-        e = json.loads(line)
+        try:
+            e = json.loads(line)
+        except ValueError:  # a CLI stopped at a time limit leaves half a line
+            continue
         if e.get('type') == 'result':
             result = e
         if e.get('parent_tool_use_id'):
@@ -98,6 +101,9 @@ def main(label, *cells):
     base = RUNS / label
     for cell in cells or sorted(p.name for p in base.iterdir() if p.is_dir()):
         print(f'\n## {cell}\n')
+        if cell.endswith(('-codex', '-agy')):
+            print('Not read: profile.py reads only Claude Code logs.')
+            continue
         print('| Step | Turns | Mean context (k) | Total (M) | ' + ' | '.join(f'{k} turns / k' for k in KINDS) +
               ' | Test runs | Files read again |')
         print('|---' * (6 + len(KINDS)) + '|')

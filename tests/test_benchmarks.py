@@ -169,6 +169,38 @@ class Report(unittest.TestCase):
             self.assertIn("change the model behind a name; that cannot be detected", text)
 
 
+class Profile(unittest.TestCase):
+    """profile.py on saved logs, in a throwaway HOME."""
+
+    def profile(self, cells):
+        """Runs it on a label holding these cells, each with one es-code log."""
+        with tempfile.TemporaryDirectory() as home:
+            for cell, log in cells.items():
+                out = Path(home) / ".cache/easy-spec-bench/runs/label" / cell / "out"
+                out.mkdir(parents=True)
+                (out / "0-code.jsonl").write_text(log)
+            done = subprocess.run([sys.executable, "-B", str(BENCH / "profile.py"), "label"],
+                                  env={**os.environ, "HOME": home}, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    turn = json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 100}, "content": [
+        {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}]}})
+
+    def test_incomplete_line_is_ignored(self):
+        text = self.profile({"planted-defect-easy-spec-claude": self.turn + '\n{"type":"res'})
+        self.assertIn("| code | 1 |", text)
+
+    def test_other_clis_are_named_as_not_read_and_show_no_numbers(self):
+        log = json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1100}}) + "\n"
+        text = self.profile({"planted-defect-easy-spec-agy": log, "planted-defect-easy-spec-claude": self.turn,
+                             "planted-defect-easy-spec-codex": log})
+        for cli in ("agy", "codex"):
+            part = section(text, f"planted-defect-easy-spec-{cli}")
+            self.assertEqual([line for line in part if line], ["Not read: profile.py reads only Claude Code logs."])
+        self.assertIn("| code | 1 |", "\n".join(section(text, "planted-defect-easy-spec-claude")))
+
+
 def prompt(call):
     return call["argv"][-1] if call["cli"] == "codex" else call["argv"][call["argv"].index("-p") + 1]
 
@@ -224,6 +256,8 @@ class NineCells(unittest.TestCase):
                 steps = [s["seconds"] for s in without["stages"]]
                 self.assertAlmostEqual(with_["seconds"], without["seconds"] + steps[3], delta=0.11)
                 self.assertGreaterEqual(without["seconds"], sum(steps[:3]) - 0.2)
+                # nothing of es-verify: between the steps there is far less than half of its time
+                self.assertLess(without["seconds"], sum(steps[:3]) + steps[3] / 2)
                 self.assertEqual((without["committed"], with_["committed"]), (True, False))
                 if scenario != "new-application":  # its skeleton has no app to build
                     self.assertEqual((without["judged"]["builds"], with_["judged"]["builds"]), (True, False))
