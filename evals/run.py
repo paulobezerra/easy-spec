@@ -68,7 +68,10 @@ def read_transcript(text):
     for line in text.splitlines():
         if not line.startswith("{"):
             continue
-        event = json.loads(line)
+        try:
+            event = json.loads(line)
+        except ValueError:  # a CLI stopped at a time limit leaves half a line
+            continue
         if event.get("type") == "result":
             result = event
         content = (event.get("message") or {}).get("content")
