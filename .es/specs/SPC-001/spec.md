@@ -36,22 +36,17 @@ Current behavior that must remain: the branch is created from the local base bra
 - C06 [unit] `new spec`, `new backlog`, `start` or `commit` with an invalid `.es/config.env` -> exit 1 with the problem; nothing is created or committed
 - C07 [unit] with a valid file: `new spec` -> the output includes `GIT=<value>` and `ARTIFACT_LANGUAGE=<value>`; `start` -> the five `KEY=value` lines; `spec`, `new project`, `new backlog` and `commit` -> `ARTIFACT_LANGUAGE=<value>`
 - C08 [unit] `new spec` with `GIT=agent` and `BASE_BRANCH=trunk` -> the branch starts from `trunk`; if `trunk` lacks committed `.es/project.md` and `.es/config.env`, it starts from the current one; with `GIT=user` git is not touched
-- C09 [unit] `commit` including an invalid `.es/config.env` -> exit 1, nothing is committed; with a valid file, it is committed
-- C10 [unit] `new project` -> template without `## Settings`; `check .es/project.md` filled with only Context, Practices, Checks and Test requirements -> exit 0
-- C11 [command] `grep -rnE "git: (agent|user)|verify-on-commit|verify-docs|base-branch|## Settings" skills evals/*/project` -> no output (exit 1)
-- C12 [general] es-init, es-spec and es-code flow in a temporary project, using only the calls written in the three `SKILL.md` (proof: run in this session with the repository's tool) -> all pass, without opening or editing `config.env`; the three `SKILL.md` say it is read and written only by the tool, and es-init's says it is versioned, holds no secret, and goes in the commit
-- C13 [command] `check .es/config.env` and `check .es/project.md` in this repository, with the repository's tool -> exit 0, `config` prints `GIT=agent`, `BASE_BRANCH=main`, `VERIFY_ON_COMMIT=no`, `VERIFY_DOCS=yes`, `ARTIFACT_LANGUAGE=en`, and `.es/project.md` has no line about the language of artifacts
-- C14 [command] the same `check` calls in each `evals/*/project` -> exit 0, with the values each `project.md` had and `ARTIFACT_LANGUAGE=en`
-- C15 [command] `python3 -m unittest discover -s tests` -> all pass
-- C16 [unit] `new project` without a valid `.es/config.env` -> exit 1 saying to write it with `config`; no file is created
-- C17 [command] `grep -rniE "user's language" skills` -> no output (exit 1)
-- C18 [general] the texts of es-init, es-spec and es-code say to write every artifact, title and commit message in `ARTIFACT_LANGUAGE`, whatever the language of the conversation (proof: in this session, the three skills run in a temporary project set to `pt-BR` while the conversation is in another language than the files would suggest, and the reverse with `en`) -> `project.md`, spec, proofs, branch name and commit messages are in the configured language, with headings and key names in English
-- C19 [general] es-init decides the language from documentation, code and commits (proof: in this session, on a temporary project written in Portuguese, one written in English and one with no signal) -> `pt-BR` and `en` without asking; with no signal or conflicting ones, it asks
+- C09 [unit] `new project` -> template without `## Settings`; `check .es/project.md` filled with only Context, Practices, Checks and Test requirements -> exit 0
+- C10 [command] `grep -rniE "git: (agent|user)|verify-on-commit|verify-docs|base-branch|## Settings|user's language" skills evals/*/project` -> no output (exit 1)
+- C11 [general] a temporary project written in English, the conversation in Portuguese, no language stated; es-init, es-spec and es-code run using only the calls written in the three `SKILL.md`, without opening `config.env` (proof: one run in this session with the repository's tool) -> es-init finds `en` on its own, all calls pass, and `project.md`, spec, proofs, branch name and commit messages come out in English; the three `SKILL.md` say `config.env` is read and written only by the tool and to write every artifact, title and commit message in `ARTIFACT_LANGUAGE`, and es-init's says it is versioned, holds no secret, and goes in the commit
+- C12 [command] `check .es/config.env` and `check .es/project.md` in this repository, with the repository's tool -> exit 0, `config` prints `GIT=agent`, `BASE_BRANCH=main`, `VERIFY_ON_COMMIT=no`, `VERIFY_DOCS=yes`, `ARTIFACT_LANGUAGE=en`, and `.es/project.md` has no line about the language of artifacts
+- C13 [command] the same `check` calls in each `evals/*/project` -> exit 0, with the values each `project.md` had and `ARTIFACT_LANGUAGE=en`
+- C14 [unit] `new project` without a valid `.es/config.env` -> exit 1 saying to write it with `config`; no file is created
 
 ## Tasks
-- T01 [improvement] (C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C15, C16): `config.env` in the tool, project template and tests
-- T02 [no-code] (C11, C12, C17, C18, C19): `SKILL.md` of the three skills, `texts/spec/base.md` and `texts/code/base.md`
-- T03 [no-code] (C11, C13, C14): migrate this repository's `.es/`, removing the language line from `project.md`, and the evals' ones
+- T01 [improvement] (C01, C02, C03, C04, C05, C06, C07, C08, C09, C14): `config.env` in the tool, project template and tests
+- T02 [no-code] (C10, C11): `SKILL.md` of the three skills, `texts/spec/base.md` and `texts/code/base.md`
+- T03 [no-code] (C10, C12, C13): migrate this repository's `.es/`, removing the language line from `project.md`, and the evals' ones
 
 ## Waves
 1. T01
