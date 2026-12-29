@@ -44,3 +44,16 @@ spec-bug repeated after the fix to the bug text (claude-sonnet-5-6, 1 run): **pa
 136.6 / 15.5, 18 s, `spec bug`, `new spec`, `commit`. It asked nothing and wrote the spec. Its final answer
 only announced a summary and ended, without naming `es-code SPC-001`. It did not mention the hash collisions
 that the first run of the day found.
+
+## 2026-12-29: after the fixes for fewer turns
+
+claude-sonnet-5-6, 1 run each. Tokens are total / new, in thousands.
+
+| Scenario | Result | es.py calls | Tokens | Seconds |
+|---|---|---|---|---|
+| spec-bug | passed | `spec bug`, `new spec`, `commit` | 136.8 / 15.6 | 20 |
+| code-hidden-gap | passed | `start`, `commit` | 138.4 / 16.5 | 21 |
+| code-mixed-proofs | passed with reservation | `start`, `help subagents`, `commit` | 188.5 / 27.1 | 48 |
+
+- code-mixed-proofs: C04 is a `command` criterion and the record cites a test that runs the command, not
+  the command line. The command was run.
