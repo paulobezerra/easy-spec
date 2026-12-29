@@ -11,7 +11,7 @@ links/stats.py. `bot_share` is truncated, not rounded.
 - C02 [unit] summary of 1 human and 2 bot clicks -> {"human": 1, "bot": 2, "bot_share": 66}
 
 ## Tasks
-- T01 (C01, C02): rewrite summary
+- T01 [refactor] (C01, C02): rewrite summary
 
 ## Waves
 1. T01

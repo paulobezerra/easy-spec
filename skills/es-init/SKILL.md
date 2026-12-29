@@ -19,6 +19,6 @@ Tool: `python3 <this skill's folder>/scripts/es.py`, from the project root. Belo
 4. Commit; it checks the file first:
    `python3 <folder>/scripts/es.py commit --type chore --message "set up easy-spec" .es/project.md`
 
-With `git: agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free). With `git: user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.
+With `git: agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free; `checkout` and `restore` change it too, so to undo something, edit the file). With `git: user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.
 
 Never invent a convention or a command. If you cannot verify it and it matters, ask.

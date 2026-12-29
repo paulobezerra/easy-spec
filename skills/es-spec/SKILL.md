@@ -16,4 +16,4 @@ Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` 
 5. Commit, with the ID and file it printed:
    `python3 <folder>/scripts/es.py commit --type docs --id SPC-001 --message "add spec" .es/specs/SPC-001/spec.md`
 
-With `git: agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free). With `git: user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.
+With `git: agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free; `checkout` and `restore` change it too, so to undo something, edit the file). With `git: user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.

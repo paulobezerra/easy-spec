@@ -175,6 +175,40 @@ class Files(Base):
             self.assertIn(expected, shown)
 
 
+class TaskTypes(Base):
+    def start(self, tasks, waves="1. T01, T02, T03"):
+        self.write(".es/project.md", PROJECT.format(git="user"))
+        self.spec(text=SPEC.format(id="SPC-001").replace("- T01 (C01, C02): add the endpoint", tasks)
+                  .replace("1. T01", waves))
+        return self.js("start", "SPC-001")
+
+    def shown(self):
+        return self.es("start", "SPC-001").stdout
+
+    def test_start_gives_the_order_of_each_type_present(self):
+        code, data = self.start("- T01 [bug] (C01): a\n- T02 [improvement] (C02): b\n- [ ] **T03** [Feat] (C02): c")
+        self.assertEqual((code, data["task_types"]), (0, ["bug", "improvement", "new"]))
+        out = self.shown()
+        self.assertEqual((out.count("## bug"), out.count("## new, improvement")), (1, 1))
+        for absent in ("## refactor", "## no-code", "## general\nYou choose"):
+            self.assertNotIn(absent, out)
+
+    def test_refactor_gets_characterization(self):
+        self.start("- T01 [refactor] (C01, C02): a", "1. T01")
+        self.assertIn("They pass before and after.", self.shown())
+
+    def test_task_without_type_is_general(self):
+        code, data = self.start("- T01 (C01): fix a[0]\n- T02 (C02) [no-code]: b", "1. T01, T02")
+        self.assertEqual((code, data["task_types"]), (0, ["general", "no-code"]))
+        self.assertIn("You choose the order", self.shown())
+
+    def test_unknown_type_is_an_error(self):
+        code, data = self.start("- T01 [chore] (C01, C02): a", "1. T01")
+        self.assertEqual(code, 1)
+        self.assertIn("T01 has no valid type", self.messages(data))
+        self.assertEqual(self.js("check", "SPC-001")[0], 1)
+
+
 class Check(Base):
     def test_valid_spec_with_loose_formatting(self):
         text = SPEC.format(id="SPC-001").replace("- C01 [api]", "* **C1** [API]").replace(

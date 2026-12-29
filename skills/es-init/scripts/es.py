@@ -20,7 +20,7 @@ TEMPLATES = SKILL / "templates"
 CALLS = {
     "spec": "spec <new|improvement|bug|refactor|no-code|general>...",
     "code": "code <unit|integration|api|ui|migration|prompt-eval|command|general>... cleanup",
-    "help": "help <characterization|cleanup|subagents>...",
+    "help": "help <cleanup|subagents>...",
     "new project": "new project",
     "new spec": 'new spec --type bug --title "Cap late fees" [--id PAY-7 | --front payments]',
     "new backlog": 'new backlog "Payments"',
@@ -323,6 +323,16 @@ def proof_types():
     return topics("code")
 
 
+def task_types():
+    return topics("spec")
+
+
+def order_of_work(kinds):
+    """The order for each task type in the spec; improvement shares the text of new."""
+    names = dict.fromkeys("new" if k == "improvement" else k for k in kinds)
+    return "\n\n".join((TEXTS / "order" / f"{n}.md").read_text(encoding="utf-8").strip() for n in names)
+
+
 def references(letter, text):
     """Codes such as C01 or T02 named in a text, ranges expanded."""
     found = set()
@@ -359,6 +369,7 @@ def parse_spec(root, path):
         doc.add(part[0], "No acceptance criteria.", "Add '- C01 [type] action -> expected result'.")
 
     covered, tasks = set(), {}
+    doc.task_types = []
     part = doc.section("Tasks")
     for number, text in entries(part[1]) if part else []:
         match = TASK.match(text)
@@ -366,6 +377,15 @@ def parse_spec(root, path):
             continue
         rest = match.group(2)
         tasks[f"T{int(match.group(1)):02d}"] = number
+        tag = re.match(r"^\s*(?:\([^)]*\)\s*)?\[([^\]]*)\]", rest)
+        kind = tag.group(1).strip().lower() if tag else "general"
+        kind = SPEC_ALIASES.get(kind, kind)
+        if kind not in task_types():
+            doc.add(number, f"Task T{int(match.group(1)):02d} has no valid type.",
+                    f"Use one of [{'] ['.join(task_types())}], or none for general.")
+            kind = "general"
+        if kind not in doc.task_types:
+            doc.task_types.append(kind)
         group = re.search(r"\(([^)]*\bC\d+[^)]*)\)", rest)
         cited_in = group.group(1) if group else rest
         cited = references("C", cited_in)
@@ -831,10 +851,13 @@ def start(root, item_id):
     if record.is_file():
         parts.append(f"--- {rel(root, record)} ---\n{read(root, record).strip()}")
     parts += [render(p) for p in problems]
+    kinds = doc.task_types
+    if kinds:
+        parts.append(f"--- order of work by task type (where a proof's rules ask another, theirs wins) ---\n{order_of_work(kinds)}")
     if used:
         parts.append(f"--- rules for {', '.join(used)} ---\n{context('code', [*used, 'cleanup']).strip()}")
     data = {"id": item_id, "branch": branch and branch["branch"], "spec": doc.name, "proofs": rel(root, record),
-            "criteria": list(criteria), "types": used, "pending": pending, "errors": problems}
+            "criteria": list(criteria), "types": used, "task_types": kinds, "pending": pending, "errors": problems}
     return data, "\n\n".join(parts)
 
 

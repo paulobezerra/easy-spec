@@ -1,7 +1,7 @@
 # es-code
 
 ## Per task, in wave order
-All its tests in one turn; run once, each failing for the right reason; all its code in one turn; run once, passing. After the last task: clean up, run all tests and Checks, and check the application with one command that starts it, waits, checks and stops it.
+Follow `start`'s order for its type: tests in one turn, code in one. In the task: one test or proof per criterion, values from spec. Last: clean up, all tests and Checks passing, and check the app with one command that starts it, waits, checks and stops it.
 
 ## Few turns
 Each turn rereads everything: read the files the spec's Context names in one command, limit commands that can hang, keep only summary and errors of long output.
