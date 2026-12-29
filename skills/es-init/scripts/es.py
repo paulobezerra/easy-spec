@@ -31,7 +31,7 @@ CALLS = {
     "id": 'id "Payments"',
     "check": "check SPC-001",
     "backlog": "backlog [front]",
-    "verify": "verify [SPC-001]",
+    "verify": "verify [SPC-001|all]",
     "doc": "doc docs/late-fees.md [SPC-001 src/fees.py ...]",
 }
 
@@ -1341,6 +1341,8 @@ def verify(root, item_id):
     values = required_config(root)
     docs_on, base = values["VERIFY_DOCS"] == "yes", values["BASE_BRANCH"]
     head = []
+    everything = item_id == "all"  # the whole project, whatever the branch
+    item_id = None if everything else item_id
     agents = git_is_agents(root)  # else only the folder counts: no branch and no history
     if item_id and agents:
         head.append(make_branch(root, item_id)["message"])
@@ -1359,7 +1361,7 @@ def verify(root, item_id):
             raise Fail(f"No spec for {item_id} here.", "Write it with es-spec.")
         chosen = [folder]
         scope = f"only {item_id}"
-    elif in_git and current != base:
+    elif in_git and current != base and not everything:
         changed = sorted(changed_from(root, base))
         chosen = [f for f in specs if any(p.startswith(f".es/specs/{f}/") for p in changed)]
         scope = f"what {current or 'this checkout'} changed relative to {base}"
@@ -1367,7 +1369,7 @@ def verify(root, item_id):
         chosen = list(specs)
         scope = "the whole project"
         if agents:
-            scope += f" (on {base})" if in_git else " (no commits to compare)"
+            scope += f" (on {current or 'this checkout'})" if in_git else " (no commits to compare)"
 
     commits = history(root, "HEAD") if in_git else []
     local = uncommitted(root) if in_git else set()
@@ -1402,7 +1404,7 @@ def verify(root, item_id):
         report.append(entry)
 
     linked, stale = [], []
-    whole = not item_id and not (in_git and current != base)
+    whole = not item_id and (everything or not (in_git and current != base))
     in_scope = {specs[f] for f in chosen}
     crossed = {unicodedata.normalize("NFC", p) for p in (spec_files if item_id else changed) if not record_file(p)}
     for document in docs:

@@ -908,6 +908,47 @@ class Verify(Base):
         self.assertIsNone(data["uncovered"])
         self.assertNotIn("no document covers ---", out)
 
+    def test_all_is_the_whole_project_on_any_branch(self):
+        self.repo(VERIFY_DOCS="yes")
+        self.spec("SPC-001")
+        self.write("old.py", "one\n")
+        self.commit("feat(SPC-001): old")
+        on_base = self.verify()[1]
+        self.assertEqual(self.verify("all")[1], on_base)
+        self.git("switch", "-qc", "docs/all")
+        self.write("loose.py", "x\n")
+        self.commit("chore: loose")
+        before = self.state()
+        code, data, out = self.verify("all")
+        self.assertTrue(out.startswith("Scope: the whole project (on docs/all).\n"), out[:200])
+        self.assertEqual((data["changed"], [s["id"] for s in data["specs"]]), ([], ["SPC-001"]))
+        self.assertEqual(data["uncovered"], ["app.txt", "loose.py", "old.py"])
+        self.assertEqual(data["open"], [])
+        self.assertEqual(self.state(), before)
+        self.assertEqual(self.verify()[1]["specs"], [])  # without the argument, only what the branch changed
+        self.write("docs/all.md", "# All\n\nFiles: app.txt, loose.py, old.py\n\n## Purpose\n\nX.\n\n"
+                                  "## Behavior\n\nY.\n")
+        result = self.es("commit", "--type", "docs", "--message", "document all", "docs/all.md")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.current(), "docs/all")
+
+    def test_all_keeps_the_open_delivery_of_the_branch(self):
+        self.repo()
+        self.spec("SPC-001")
+        self.commit("docs(SPC-001): on the base")
+        self.git("switch", "-qc", "feature/SPC-002-x")
+        self.spec("SPC-002")
+        self.commit("docs(SPC-002): add spec")
+        self.assertEqual(self.open_delivery("all"), ["SPC-002"])
+        self.assertEqual(sorted(s["id"] for s in self.verify("all")[1]["specs"]), ["SPC-001", "SPC-002"])
+
+    def test_all_with_git_in_the_users_hands_is_the_same_as_no_argument(self):
+        self.repo("user", VERIFY_DOCS="yes")
+        self.spec("SPC-001")
+        self.commit("feat(SPC-001): old")
+        self.git("switch", "-qc", "docs/all")
+        self.assertEqual(self.verify("all"), self.verify())
+
     def test_user_git_verifies_the_folder_and_never_compares_branches(self):
         self.repo("user", VERIFY_DOCS="yes")
         self.spec("SPC-001")
