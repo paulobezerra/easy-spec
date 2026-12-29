@@ -42,16 +42,18 @@ def measure(out):
     stages = metrics.run(out, 'claude')
     total = sum(sum(s['tokens'].values()) for s in stages if s['tokens'])
     new = sum(s['tokens']['input'] + s['tokens']['output'] for s in stages if s['tokens'])
-    everything, calls, outside = 0, [], []
+    everything, calls, outside = {}, [], []
     for path in sorted(out.glob('*.jsonl'), key=lambda p: int(p.name.split('-')[0])):
         commands, result = evals.read_transcript(path.read_text(errors='replace'))
-        for m in (result.get('modelUsage') or {}).values():
-            everything += sum(m.get(k, 0) for k in ('inputTokens', 'outputTokens', 'cacheReadInputTokens',
-                                                    'cacheCreationInputTokens'))
+        # modelUsage adds up over a continued session: keep each session's largest figure, do not sum them
+        used = sum(m.get(k, 0) for m in (result.get('modelUsage') or {}).values()
+                   for k in ('inputTokens', 'outputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens'))
+        session = result.get('session_id') or path.name
+        everything[session] = max(used, everything.get(session, 0))
         calls += [c for command in commands for c in evals.tool_calls(command)]
         outside += [f'git {s}{r}'.strip() for command in commands for _, s, r in evals.GIT_CALL.findall(command)
                     if evals.writes_git(s, r)]
-    return {'tokens': total, 'new_tokens': new, 'tokens_with_subagents': everything, 'tool_calls': calls,
+    return {'tokens': total, 'new_tokens': new, 'tokens_with_subagents': sum(everything.values()), 'tool_calls': calls,
             'git_outside_tool': outside, 'without_total': sum(not s['tokens'] for s in stages), 'usage': stages}
 
 def cell(base, name, args):
