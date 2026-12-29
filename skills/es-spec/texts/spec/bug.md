@@ -1,2 +1,10 @@
 ## Bug
-Reproduce it before writing. Put in Context how you reproduced it and the root cause with its file and line. Do not fix the code. Criteria state the correct behavior, plus what must not change. Cover the same cause elsewhere only if the user asks; mention it to them.
+Common error: patching where the symptom shows. The patch passes one example and the cause stays.
+- Reproduce it first; do not fix it. In Context: how you reproduced it, the root cause with file and line, shown by a run, and who else uses that code.
+- The first criterion is the reported symptom: the reporter's input and the right result. Add what must keep working for the other users of that code.
+- The first task starts with the test that fails with that symptom.
+- Fix the cause once, where all affected paths pass. The same defect elsewhere: tell the user, do not include it unasked.
+- No task refactors code the request does not name.
+
+Right: `C01 [unit] two overdue invoices of 80 for one customer -> total late fee 100`
+Wrong: `C01 the fee bug is fixed`
