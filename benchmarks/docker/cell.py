@@ -1,7 +1,7 @@
 """Runs one flow with one CLI on one scenario inside a container: setup, then the timed stages.
-Usage: cell.py <scenario> <flow> <cli>; mounts /run/cell, /bench and /skill. Flows: easy-spec, plan-mode (claude).
+Usage: cell.py <scenario> <flow> <cli> [no-verify]; mounts /run/cell, /bench and /skill. Flows: easy-spec, plan-mode (claude).
 After es-code the workspace is copied to /run/cell/ws-code, the state measured without es-verify."""
-import json, os, pathlib, re, shutil, signal, subprocess, sys, time
+import hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, time
 
 LIMIT, VERIFY_LIMIT = 600, 300
 BENCH = pathlib.Path(__file__).resolve().parent.parent  # /bench in the container
@@ -123,17 +123,28 @@ def stages(cli, flow, scenario, request, spec_id):
     return [('plan', lambda: f'{context(scenario)}\n{request}{GO}', True),
             ('implement', lambda: f'I approve the plan. Implement it.{GO}', False)]
 
+def files(workspace):
+    """{path: hash} of the files git does not ignore, outside the tool's folder; None for a deleted one."""
+    found = {}
+    for name in sh('git', 'ls-files', '-z', '-co', '--exclude-standard', cwd=workspace).split('\0'):
+        if name and not name.startswith(('.es/', 'node_modules/', '.next/')):
+            path = pathlib.Path(workspace, name)
+            found[name] = hashlib.sha1(path.read_bytes()).hexdigest() if path.is_file() else None
+    return found
+
 def snapshot():
     """The workspace as es-code left it."""
     shutil.rmtree(SNAPSHOT, ignore_errors=True)
     shutil.copytree(WS, SNAPSHOT, symlinks=True, ignore=shutil.ignore_patterns('node_modules', '.next'))
 
-def run_stages(plan, record, replies_allowed, execute, deliver, answer, snapshot, save, clock=time.time):
+def run_stages(plan, record, replies_allowed, execute, deliver, answer, snapshot, save, clock=time.time,
+               files=dict):
     """Runs the stages of the plan and appends each call to record['stages'].
 
     execute(call number, stage, prompt, fresh, seconds left) returns the exit code, or 'cut', and the CLI's events.
     The stages before es-verify share LIMIT; es-verify has VERIFY_LIMIT, runs only after an es-code that ended
-    normally and is timed apart, so record['seconds'] stops where es-code ended."""
+    normally and is timed apart, so record['seconds'] stops where es-code ended.
+    files() lists the workspace before and after each call, for stage['changed']."""
     start, calls = clock(), 0
 
     def timed_save():
@@ -156,10 +167,13 @@ def run_stages(plan, record, replies_allowed, execute, deliver, answer, snapshot
             left = limit - (clock() - began_at)
             if left <= 0:
                 break
+            before = files()
             began = clock()
             code, events = execute(calls, name, text, fresh, left)
             calls += 1
             stage = {'stage': name, 'message': text, 'seconds': round(clock() - began, 1), 'exit': code}
+            after = files()
+            stage['changed'] = sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p))
             record['stages'].append(stage)
             stage['delivered'] = code == 0 and deliver(name, events)
             stage['answer'] = answer(events)[-1500:]
@@ -172,7 +186,7 @@ def run_stages(plan, record, replies_allowed, execute, deliver, answer, snapshot
     timed_save()
 
 def main(argv):
-    scenario, flow, cli = argv
+    scenario, flow, cli, *options = argv
     model = json.loads((BENCH / 'config.json').read_text())[cli]
     request = (BENCH / f'scenarios/{scenario}/request.md').read_text()
     setup(scenario, flow, cli)
@@ -194,8 +208,10 @@ def main(argv):
         pathlib.Path(OUT, 'record.json').write_text(json.dumps(record, indent=1))
 
     plan = stages(cli, flow, scenario, request, lambda: (specs(WS) or [''])[0])
+    if 'no-verify' in options:
+        plan = [step for step in plan if step[0] != 'verify']
     run_stages(plan, record, max_replies(flow), execute, lambda name, events: delivered(cli, name, events, WS),
-               lambda events: final_answer(cli, events), snapshot, save)
+               lambda events: final_answer(cli, events), snapshot, save, files=lambda: files(WS))
     record['messages'] = len(record['stages'])
     record['branch'] = sh('git', 'branch', '--show-current').strip()
     record['log'] = sh('git', 'log', '--all', '--format=%s').strip().split('\n')

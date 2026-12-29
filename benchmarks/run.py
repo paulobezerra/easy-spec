@@ -90,9 +90,10 @@ def state(folder, workspace, cli, scenario, record, verify, judged):
         'seconds': seconds, 'judged': judged, 'committed': committed(workspace),
         'cut': any(s['exit'] == 'cut' for s in stages)}
 
-def cell(base, name, args):
+def cell(base, name, args, tag=None, skills=HERE.parent / 'skills', options=(), extra={}):
+    """Runs one cell in base/tag, with skills mounted as /skill. options go to cell.py, extra into result.json."""
     scenario, flow, cli = name.split(':')
-    tag = f'{scenario}-{flow}-{cli}'
+    tag = tag or f'{scenario}-{flow}-{cli}'
     folder = base / tag
     folder.mkdir(parents=True)  # never overwrite an earlier run
     materialize(scenario, folder / 'ws')
@@ -101,7 +102,7 @@ def cell(base, name, args):
     login, sub, names = LOGIN[cli]
     (home / sub).mkdir(parents=True)
     command = ['run', '--rm', '--name', f'easy-bench-{tag}', '-v', f'{folder}:/run/cell', '-v', f'{HERE}:/bench:ro',
-               '-v', f'{HERE.parent / "skills"}:/skill:ro', '-e', 'HOME=/run/cell/home']
+               '-v', f'{skills}:/skill:ro', '-e', 'HOME=/run/cell/home']
     if cli == 'claude':
         command += ['-e', 'CLAUDE_CONFIG_DIR=/run/cell/home/.claude', '-e', 'IS_SANDBOX=1']
     for file in names:
@@ -114,7 +115,7 @@ def cell(base, name, args):
     proxy = f'http://easy-bench-proxy-{cli}:3128'
     command += ['--network', f'easy-bench-net-{cli}', '-e', f'HTTPS_PROXY={proxy}', '-e', f'HTTP_PROXY={proxy}',
                 '-e', f'https_proxy={proxy}', '-e', 'NO_PROXY=127.0.0.1,localhost']
-    command += [IMAGE, 'python3', '-I', '/bench/docker/cell.py', scenario, flow, cli]
+    command += [IMAGE, 'python3', '-I', '/bench/docker/cell.py', scenario, flow, cli, *options]
     # room for the 600 s of the flow, the 300 s of es-verify and the setup
     try:
         done = subprocess.run(['docker', *command], capture_output=True, text=True, timeout=1200)
@@ -141,7 +142,7 @@ def cell(base, name, args):
         (folder / 'judge-code.log').write_text(log)
     else:
         code_state = folder / 'ws'  # es-verify did not run: both rows are the same state
-    result = record | state(folder, code_state, cli, scenario, record, False, code_judged)
+    result = record | extra | state(folder, code_state, cli, scenario, record, False, code_judged)
     result['with_verify'] = state(folder, folder / 'ws', cli, scenario, record, True, judged)
     (folder / 'result.json').write_text(json.dumps(result, indent=1))
     print(row(result), flush=True)
@@ -152,7 +153,7 @@ def row(r):
         tokens = 'not measured' if s['tokens'] is None else f"{s['tokens']/1e6:.2f}M new={s['new_tokens']/1e3:.0f}k"
         return (f"tokens={tokens} seconds={s['seconds']} tests={sum(s['judged'].values())}/{len(s['judged'])} "
                 f"committed={s['committed']} cut={s['cut']}")
-    return (f"{r['scenario']:16} {r['flow']:10} {r['cli']:6} {numbers(r)} messages={r.get('messages')} "
+    return (f"{r['scenario']:16} {r.get('version', r['flow']):10} {r['cli']:6} {numbers(r)} messages={r.get('messages')} "
             f"| with es-verify: {numbers(r['with_verify'])} {r.get('error', '')}")
 
 def select(names):

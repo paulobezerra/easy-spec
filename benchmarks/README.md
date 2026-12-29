@@ -23,6 +23,30 @@ A label never overwrites an earlier run of the same cell.
 
 The model of each CLI is in `config.json`.
 
+## Texts joined or opened
+
+Compares two ways of delivering the easy-spec texts to the agent, with Claude Code only:
+`joined` (the published skills: the tool picks the texts by type and joins them) and `files`
+(built from them at run time: the same texts as files of the skills, which the agent opens as
+`SKILL.md` says). 3 scenarios x 2 versions = 6 runs of es-init, es-spec and es-code, with no
+es-verify. It spends tokens: run it only when you mean to.
+
+```sh
+python3 benchmarks/texts.py <label>             # measures
+python3 benchmarks/texts.py <label> --report    # prints the report; uses no model
+```
+
+The report shows, per scenario and side by side:
+- texts opened by es-spec and es-code: expected, missing and extra. A text counts when it reached
+  the agent whole: printed by the tool in `joined`, read by a successful call in `files`;
+- rules followed: (R1) `es.py check` reports no problem; (R2) only the template's headings;
+  (R3) es-spec changed nothing outside `.es/`; (R4) no git write outside the tool; (R5) no `--help`
+  and no direct read or edit of `.es/config.env`; (R6) nothing uncommitted outside `.es/`, code committed;
+- hidden tests and criteria without proof;
+- turns, tokens and seconds of es-spec plus es-code.
+
+It names no winner.
+
 ## Flows
 
 A clean session per step:
