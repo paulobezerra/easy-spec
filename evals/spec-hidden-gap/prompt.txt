@@ -1,1 +1,1 @@
-/es-spec Links must expire 30 days after they are created, and an expired link must not resolve any more.
+/es-spec Links must expire 30 days after they are created, and an expired link must not resolve any more. Also, adding something like "ftp://x.com" or an empty string must be rejected.

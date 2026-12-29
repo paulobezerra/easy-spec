@@ -16,6 +16,8 @@ A test must prove its criterion: compare the actual result with the expected val
 ## Implement exactly the spec
 Do not change or add behavior, scope, technology or criteria, and do not fix problems it does not name; mention them to the user. Internal details follow the project's conventions.
 
+Do not stop for input no criterion names: use the simplest rule that meets the criteria, add no restriction beyond it, and say in one line of your final answer what you assumed. Stop for a decision that changes what the feature does, such as a missing limit.
+
 ## Doubts
 This tool, then the project's files, code and documentation, then the user. Do not stop for something you can find out. If there is no viable path that fits the project, or a decision is missing: finish the tasks that do not depend on it, leave the affected criteria `PENDING, reason`, and stop. Explain the problem, what you tried and what the user must decide. Never record a workaround and carry on, and never pick the missing value yourself.
 

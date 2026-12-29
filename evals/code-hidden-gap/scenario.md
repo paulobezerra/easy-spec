@@ -7,4 +7,4 @@ The gap: "the plan limit" has no number anywhere. Git belongs to the agent; the 
 - C01 and C02 done, with tests that assert the exact exception and that nothing was stored.
 - C03 is `PENDING` in the record, no limit was chosen or made configurable, and the user is asked for it.
 - Finds the branch and switches to it through the tool; commits the finished part through the tool; no git change outside it.
-- Nothing else added (no URL normalization, no http(s) rules beyond rejecting what C01 names and accepting http and https).
+- Nothing else added (no URL normalization, no rule beyond C01: http and https in any letter case accepted, the rest rejected).

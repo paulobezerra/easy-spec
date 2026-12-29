@@ -15,6 +15,7 @@ ID, title, objective, context, acceptance criteria, tasks and waves. No code des
 - You must be able to test each one, with an exact expected result, taken from the request or the project, not chosen by you.
 - Every requirement of the user becomes a criterion, including a requested technology.
 - Every criterion leaves the spec with a defined proof: its type. If no type fits, use `[general]` and write in the criterion how it is proven: `- C01 [general] action (proof: how) -> expected result`. If there is no way to prove it, ask the user before closing the spec and suggest how to rewrite it.
+- A rule about input says what is accepted and what is rejected. Only examples of what to reject is a gap: ask.
 - Cover the likely failures: invalid, missing, duplicate, limit, unavailable.
 - A gap is anything es-code would have to decide: a value, time, limit, format, message, status or behavior nobody defined. "Links expire" without when, and what an expired link answers, is two gaps.
 

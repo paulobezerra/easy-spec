@@ -21,6 +21,11 @@ for bad in ("ftp://x.com", ""):
         s.add(bad); print("accepted bad url", repr(bad))
     except LinkError:
         pass
+for good in ("http://x.com", "HTTPS://x.com"):
+    try:
+        s.add(good)
+    except LinkError:
+        print("rejected good url", repr(good))
 try:
     s.resolve("nope"); print("unknown code resolved")
 except NotFound:
