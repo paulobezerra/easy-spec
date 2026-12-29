@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Stands in for claude, codex and agy (the name it is called by) in a simulated run: no model, no network.
+It delivers each step with fixed files and writes a log in the CLI's format with fixed token counts.
+
+An optional behaviour.json beside it changes one CLI: {"codex": {"nothing": true, "no_tokens": true,
+"hang": "verify", "half": "code"}}: deliver nothing; report no tokens; never end that step; write half
+a log line in that step and never end."""
+import json, os, pathlib, subprocess, sys, time, uuid
+
+CLI = pathlib.Path(sys.argv[0]).name
+if '--version' in sys.argv:
+    print({'claude': '0.0.0 (fake)', 'codex': 'codex-cli 0.0.0', 'agy': '0.0.0'}[CLI])
+    sys.exit()
+
+# the prompt follows -p, except for codex, where it is the last argument
+prompt = sys.argv[-1] if CLI == 'codex' else sys.argv[sys.argv.index('-p') + 1]
+stage = next((s for s in ('init', 'spec', 'code', 'verify') if prompt[1:].startswith(f'es-{s}')),
+             'implement' if prompt.startswith('I approve') else 'plan')
+behaviour_file = pathlib.Path(__file__).with_name('behaviour.json')
+behaviour = json.loads(behaviour_file.read_text()).get(CLI, {}) if behaviour_file.exists() else {}
+with open('/run/cell/out/calls.log', 'a') as calls:
+    skills = sorted(str(p) for root in ('.claude', '.agents') for p in pathlib.Path(root).glob('skills/*/SKILL.md'))
+    calls.write(json.dumps({'cli': CLI, 'stage': stage, 'argv': sys.argv[1:], 'skills': skills,
+                            'time': time.time()}) + '\n')
+time.sleep(1)  # long enough to see which cells run together
+
+def emit(event):
+    print(json.dumps(event), flush=True)
+
+def write(path, text):
+    pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
+    pathlib.Path(path).write_text(text)
+
+def commit(message, *paths):
+    subprocess.run(['git', 'add', '-f', *paths], check=True, capture_output=True)
+    subprocess.run(['git', 'commit', '-qm', message], check=True, capture_output=True)
+
+session = str(uuid.uuid4())
+if CLI == 'codex':
+    emit({'type': 'thread.started', 'thread_id': session})
+
+if behaviour.get('half') == stage:
+    sys.stdout.write('{"type":"res')
+    sys.stdout.flush()
+    time.sleep(3600)
+if behaviour.get('hang') == stage:
+    time.sleep(3600)
+
+if not behaviour.get('nothing'):
+    if stage == 'init':
+        write('.es/project.md', '# Project: fake\n')
+    elif stage == 'spec':
+        write('.es/specs/FAKE-001-fake/spec.md', '# FAKE-001 — Fake\n\n## Objective\nFake.\n')
+    elif stage == 'code':
+        write('.es/specs/FAKE-001-fake/proofs.md', '- C01: fake\n')
+        write('fake.txt', 'code\n')
+        commit('feat: fake', '.es', 'fake.txt')
+    elif stage == 'verify':
+        # left uncommitted and breaking the build: the state with es-verify differs from the one without
+        write('app/fake-verify/page.tsx', 'export default (\n')
+        time.sleep(2)
+    elif stage == 'implement':
+        write('fake.txt', 'code\n')
+
+answer = 'Done.'
+if behaviour.get('no_tokens'):
+    pass
+elif CLI == 'claude':
+    usage = {'input_tokens': 100, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 1000,
+             'output_tokens': 10}
+    emit({'type': 'assistant', 'message': {'id': session, 'usage': usage,
+                                           'content': [{'type': 'text', 'text': answer}]}})
+    emit({'type': 'result', 'result': answer, 'session_id': session, 'num_turns': 1, 'usage': usage,
+          'modelUsage': {'fake': {'inputTokens': 100, 'outputTokens': 10, 'cacheReadInputTokens': 1000,
+                                  'cacheCreationInputTokens': 0}}})
+elif CLI == 'codex':
+    emit({'type': 'item.completed', 'item': {'type': 'agent_message', 'text': answer}})
+    emit({'type': 'turn.completed', 'usage': {'input_tokens': 1100, 'cached_input_tokens': 1000,
+                                              'output_tokens': 10}})
+else:
+    emit({'event': 'step_update', 'step_update': {'step_index': 1, 'state': 'DONE', 'usage': {
+        'input_tokens': 100, 'output_tokens': 10, 'cache_read_tokens': 1000}}})
+    emit({'event': 'result', 'result': {'response': answer, 'num_turns': 1}})
