@@ -17,4 +17,4 @@ Never end your turn by saying what you will do. Stop only for a missing decision
 
 ## Record and commit
 In `proofs.md`, every criterion: `- C01: path/to/test - name`, `- C03: command npm run build -> exit 0`, `- C04: PENDING, expiry not defined`.
-Then one commit for the whole spec, also when something is PENDING (only finished tasks' files). Say the delivery is complete only when it reports nothing PENDING. If `verify-on-commit: yes`, run es-verify before it.
+Then one commit for the whole spec, also when something is PENDING (only finished tasks' files). Say the delivery is complete only when it reports nothing PENDING. If `VERIFY_ON_COMMIT=yes`, run es-verify before it.

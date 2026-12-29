@@ -1,11 +1,5 @@
 # Project: easy-spec
 
-## Settings
-- git: agent
-- base-branch: main
-- verify-on-commit: no
-- verify-docs: yes
-
 ## Context
 Spec-driven development skills for coding agents, installed together with `npx skills add`. Python 3, standard library only.
 
@@ -17,7 +11,6 @@ Spec-driven development skills for coding agents, installed together with `npx s
 
 ## Practices
 - The tool only joins ready-made texts and does mechanical work: it never judges a spec, searches or uses the network.
-- Everything recorded in the project (code, skills, texts, documentation, specs, proofs, backlog, commit messages, branch names) is written in English, whatever language the conversation uses.
 - Commits follow Conventional Commits.
 - Evals and benchmarks spend tokens: ask the user before running them.
 - The skills in use are the globally installed copy; make every change in `skills/` of this repository, never in the installed copy.

@@ -7,7 +7,7 @@ description: Write a short spec with testable acceptance criteria, tasks and wav
 
 Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, show `npx skills add paulobezerra/easy-spec --skill '*'` and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
 
-1. Read `.es/project.md` and the request (a backlog item is in `.es/backlog/`). If `.es/project.md` is missing, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request.
+1. Read `.es/project.md` and the request (a backlog item is in `.es/backlog/`). If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request.
 2. Get the rules, naming every type that applies (`new`, `improvement`, `bug`, `refactor`, `no-code`, or `general` when none fits), and follow them:
    `python3 <folder>/scripts/es.py spec bug`
 3. Only after the user answered your questions, create the spec (ID, branch and file at once). `--id` for an ID from the source, `--front` for a backlog front, neither otherwise:
@@ -16,4 +16,6 @@ Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` 
 5. Commit, with the ID and file it printed:
    `python3 <folder>/scripts/es.py commit --type docs --id SPC-001 --message "add spec" .es/specs/SPC-001/spec.md`
 
-With `git: agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free; `checkout` and `restore` change it too, so to undo something, edit the file). With `git: user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.
+With `GIT=agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free; `checkout` and `restore` change it too, so to undo something, edit the file). With `GIT=user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.
+
+`.es/config.env` is read and written only by the tool: never open or edit it; each step gives the values needed. Write every artifact, title and commit message in `ARTIFACT_LANGUAGE`, whatever language the conversation uses; section headings, key names, Conventional Commits types and `PENDING` stay in English.

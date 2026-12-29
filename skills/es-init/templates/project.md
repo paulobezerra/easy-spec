@@ -1,11 +1,5 @@
 # Project: <project name>
 
-## Settings
-- git: <agent or user>
-- base-branch: <local main branch>
-- verify-on-commit: <yes or no>
-- verify-docs: <yes or no>
-
 ## Context
 <what the project is, stack, layout, how to run it>
 

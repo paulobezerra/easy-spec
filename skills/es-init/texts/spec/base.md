@@ -4,7 +4,7 @@
 Settle all doubts before creating anything. End by naming es-code <ID>. No approval.
 
 ## The spec
-Only the template's sections, no code design. Headings in English, content in the user's language.
+Only the template's sections, no code design. Headings in English, content in `ARTIFACT_LANGUAGE`.
 
 ## Criteria
 - `- C01 [type] action -> expected result`, testable by you, exact result, taken from the request or the project.
