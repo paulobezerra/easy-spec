@@ -16,6 +16,7 @@ Open in one command what the output names: the changed or listed files, the cite
 The result goes only in the answer.
 - Find every problem before answering: compare everything in scope, then list them all, the most serious first.
 - Each problem has its file, its line, checked by reading it, and the case where it goes wrong, plus the ID of the spec or work it belongs to, when known. Include those the tool found. Do not list what is right.
+- Before answering, read the backlog, every front (`cat .es/backlog/*.md`): a problem that an item already covers is reported with that item's ID.
 - Behavior nobody asked for, apart from the problems: look for it only in features that have a spec or a document in scope; ignore code with neither. It is not a problem and is left out of the documents.
 
 ## Document (only `VERIFY_DOCS=yes`)
@@ -46,4 +47,8 @@ Commit only the documents you wrote; if none, commit nothing:
 `python3 es.py commit --type docs --message "document late fees" docs/late-fees.md`
 
 ## Problems
-With problems, once the documents are committed, ask one question for all of them, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code): send them to the backlog, open a fix spec now, or leave them as they are; the user may answer differently for some. Without that tool, one short numbered message. Then follow es-backlog or es-spec for the chosen ones, giving it each problem as described (file, line, case, expected behavior), so that the user copies nothing.
+A problem already in the backlog, in any front, is only cited by its ID: it is not asked about or written again.
+
+With other problems, once the documents are committed, ask one question for all of them, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code): send them to the backlog, open a fix spec now, or leave them as they are; the user may answer differently for some. Without that tool, one short numbered message. Then follow es-backlog or es-spec for the chosen ones, giving it each problem as described (file, line, case, expected behavior), so that the user copies nothing.
+
+Problems sent to the backlog always go to the front `fixes`, never to the front being worked on: IDs from `FIX-001` on, the name the same in every language. Create the front if it does not exist; add to it if it does.

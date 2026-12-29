@@ -34,7 +34,9 @@ The tool in `es-init` does the mechanical work. The agent judges, following `tex
 - `VERIFY_DOCS=no`: only the specs are used and nothing is written.
 - Specs with no document that diverge: the newest wins.
 - All problems are found before the answer and listed from the most serious, each with file, line and failing case. Behavior nobody asked for is mentioned apart.
-- At the end, one question covers all the problems: send them to the backlog (`es-backlog`), open a fix spec (`es-spec`) or leave them. The answer may differ per problem, and the description is passed on by the agent.
+- A problem that an item of any backlog front already covers is only cited by that item's ID.
+- At the end, one question covers the other problems: send them to the backlog (`es-backlog`), open a fix spec (`es-spec`) or leave them. The answer may differ per problem, and the description is passed on by the agent.
+- In the backlog they go to the front `fixes` (`FIX-001` on), never to the front being worked on.
 
 ### Documents
 
