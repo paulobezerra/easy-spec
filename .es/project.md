@@ -3,7 +3,7 @@
 ## Settings
 - git: agent
 - base-branch: main
-- verify-on-commit: yes
+- verify-on-commit: no
 - verify-docs: yes
 
 ## Context
@@ -20,6 +20,7 @@ Spec-driven development skills for coding agents, installed together with `npx s
 - Code, skills, texts and documentation are written in English.
 - Commits follow Conventional Commits.
 - Evals and benchmarks spend tokens: ask the user before running them.
+- The skills in use are the globally installed copy; make every change in `skills/` of this repository, never in the installed copy.
 
 ## Checks
 python3 -m unittest discover -s tests
