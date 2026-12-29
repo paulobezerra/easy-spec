@@ -155,33 +155,49 @@ def row(r):
     return (f"{r['scenario']:16} {r['flow']:10} {r['cli']:6} {numbers(r)} messages={r.get('messages')} "
             f"| with es-verify: {numbers(r['with_verify'])} {r.get('error', '')}")
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('label')
-    parser.add_argument('cells', nargs='*')
-    cells = args.cells or [f'{s}:easy-spec:{c}' for s in ORDER for c in CLIS]
+def select(names):
+    """The cells to run: those named, or the nine of easy-spec. An unknown name raises ValueError."""
+    cells = names or [f'{s}:easy-spec:{c}' for s in ORDER for c in CLIS]
     for name in cells:
         parts = name.split(':')
         if not (len(parts) == 3 and parts[0] in NAMES and parts[1] in FLOWS and parts[2] in CLIS
                 and (parts[1] != 'plan-mode' or parts[2] == 'claude')):
-            parser.error(f'unknown cell: {name}')
+            raise ValueError(f'unknown cell: {name}')
+    return cells
+
+def batches(cells):
+    """(scenario, its cells), from the cheapest scenario."""
+    groups = [(s, [c for c in cells if c.startswith(s + ':')]) for s in ORDER]
+    return [(scenario, group) for scenario, group in groups if group]
+
+def run_batches(groups, run_cell):
+    """Runs the cells of one scenario together, the scenarios one after another."""
+    for number, (scenario, group) in enumerate(groups):
+        with ThreadPoolExecutor(len(group)) as pool:
+            results = list(pool.map(run_cell, group))
+        # a failing login or skill shows here, before the larger scenarios are paid for
+        silent = [r['cli'] for r in results if not r['tokens']]
+        if number == 0 and silent and len(groups) > 1:
+            sys.exit(f"{', '.join(silent)} used no tokens in {scenario}: stopping before the other scenarios")
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('label')
+    parser.add_argument('cells', nargs='*')
+    try:
+        cells = select(args.cells)
+    except ValueError as error:
+        parser.error(str(error))
     args.image = docker('image', 'inspect', '-f', '{{.Id}}', IMAGE).stdout.strip().removeprefix('sha256:')[:12]
     base = RUNS / args.label
-    scenarios = [s for s in ORDER if any(c.startswith(s + ':') for c in cells)]
-    for scenario in scenarios:
+    groups = batches(cells)
+    for scenario, _ in groups:
         materialize('improvement' if scenario != 'new-application' else scenario, RUNS / 'pristine' / scenario)
     used = sorted({c.split(':')[2] for c in cells})
     try:
         for cli in used:
             network_up(cli)
-        for scenario in scenarios:
-            group = [c for c in cells if c.startswith(scenario + ':')]
-            with ThreadPoolExecutor(len(group)) as pool:
-                results = list(pool.map(lambda name: cell(base, name, args), group))
-            # a failing login or skill shows here, before the larger scenarios are paid for
-            silent = [r['cli'] for r in results if not r['tokens']]
-            if scenario == scenarios[0] and silent and scenario != scenarios[-1]:
-                sys.exit(f"{', '.join(silent)} used no tokens in {scenario}: stopping before the other scenarios")
+        run_batches(groups, lambda name: cell(base, name, args))
     finally:
         for cli in used:
             base.mkdir(parents=True, exist_ok=True)

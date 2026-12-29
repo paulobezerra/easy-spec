@@ -6,11 +6,15 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 BENCH = REPO / "benchmarks"
+CLIS = ("claude", "codex", "agy")
+SCENARIOS = ("planted-defect", "improvement", "new-application")
+MODELS = {"claude": "claude-haiku-5-5", "codex": "gpt-6-luna", "agy": "gemini-4-hydrogen-medium"}
 
 
 def load(name, path):
@@ -23,6 +27,8 @@ def load(name, path):
 evals = load("evals_run", REPO / "evals/run.py")
 sys.path.insert(0, str(BENCH))
 report = load("bench_report", BENCH / "report.py")
+cell = load("bench_cell", BENCH / "docker/cell.py")
+run = load("bench_run", BENCH / "run.py")
 REFERENCE = json.loads((BENCH / "reference-2026-12-28.json").read_text())
 
 
@@ -173,6 +179,226 @@ class Profile(unittest.TestCase):
             part = section(text, f"planted-defect-easy-spec-{cli}")
             self.assertEqual([line for line in part if line], ["Not read: profile.py reads only Claude Code logs."])
         self.assertIn("| code | 1 |", "\n".join(section(text, "planted-defect-easy-spec-claude")))
+
+
+NOBODY = "\nNobody will answer questions: when something is open, take your recommended option. "
+
+
+class Calls(unittest.TestCase):
+    """Model, command and prompt of each CLI."""
+
+    def test_model_of_each_cli(self):
+        self.assertEqual(json.loads((BENCH / "config.json").read_text()), MODELS)
+
+    def test_command_of_each_cli(self):
+        claude = ["claude", "-p", "P", "--model", "M", "--output-format", "stream-json", "--verbose",
+                  "--disallowedTools", "WebSearch,WebFetch"]
+        for fresh, continued in ((True, []), (False, ["--continue"])):
+            self.assertEqual(cell.command("claude", "M", "P", "code", fresh),
+                             claude + ["--dangerously-skip-permissions"] + continued)
+        self.assertEqual(cell.command("claude", "M", "P", "plan", True), claude + ["--permission-mode", "plan"])
+        self.assertEqual(cell.command("codex", "M", "P", "code", True),
+                         ["codex", "exec", "--json", "--dangerously-bypass-approvals-and-sandbox",
+                          "--skip-git-repo-check", "--web-search", "disabled", "-m", "M", "P"])
+        self.assertEqual(cell.command("agy", "M", "P", "code", True),
+                         ["agy", "-p", "P", "--model", "M", "--output-format", "stream-json",
+                          "--dangerously-skip-permissions"])
+
+    def test_prompts_of_easy_spec(self):
+        context = ("A billing dashboard with Next.js, TypeScript, and PostgreSQL; unit tests with node --test. "
+                   "Keep changes small, tested, and documented. The integration branch is main. Every change is "
+                   "delivered with automated tests, documentation, a review, and everything committed.")
+        choices = ("Settings already decided: you handle git; the main branch is main; "
+                   "verify-docs: yes; no other test requirements.")
+        for cli in CLIS:
+            mark = "$" if cli == "codex" else "/"
+            plan = cell.stages(cli, "easy-spec", "improvement", "REQUEST", lambda: "SPC-001")
+            expected = [("init", "es-init", f"es-init {choices} {context}"), ("spec", "es-spec", "es-spec REQUEST"),
+                        ("code", "es-code", "es-code SPC-001"), ("verify", "es-verify", "es-verify SPC-001")]
+            self.assertEqual([(stage, prompt(), fresh) for stage, prompt, fresh in plan],
+                             [(stage, f"{mark}{call}{NOBODY}Run only {name} and stop when it ends.", True)
+                              for stage, name, call in expected])
+
+    def test_context_of_the_new_application(self):
+        self.assertTrue(cell.context("new-application").startswith(
+            "A web application with Next.js, TypeScript, and SQLite through node:sqlite; no other dependency. Keep"))
+        self.assertEqual(cell.context("planted-defect"), cell.context("improvement"))
+
+    def test_prompts_of_plan_mode(self):
+        plan = cell.stages("claude", "plan-mode", "improvement", "REQUEST", lambda: "")
+        go = NOBODY + "Run only this step and stop when it ends."
+        self.assertEqual([(stage, prompt(), fresh) for stage, prompt, fresh in plan],
+                         [("plan", f"{cell.context('improvement')}\nREQUEST{go}", True),
+                          ("implement", f"I approve the plan. Implement it.{go}", False)])
+
+
+class Cells(unittest.TestCase):
+    """The cells run.py runs, their order and when it stops."""
+
+    def run_batches(self, names, tokens=lambda name: 1):
+        started = []
+
+        def run_cell(name):
+            started.append(name)
+            return {"cli": name.split(":")[2], "tokens": tokens(name)}
+
+        run.run_batches(run.batches(run.select(names)), run_cell)
+        return started
+
+    def test_nine_cells_by_default_from_the_cheapest_scenario(self):
+        self.assertEqual(run.batches(run.select([])),
+                         [(s, [f"{s}:easy-spec:{c}" for c in CLIS]) for s in SCENARIOS])
+
+    def test_named_cells_keep_the_order_of_the_scenarios(self):
+        named = ["new-application:easy-spec:agy", "planted-defect:plan-mode:claude"]
+        self.assertEqual(run.batches(run.select(named)),
+                         [("planted-defect", [named[1]]), ("new-application", [named[0]])])
+
+    def test_unknown_cell(self):
+        for name in ("improvement:easy-spec", "nothing:easy-spec:claude", "improvement:other:claude",
+                     "improvement:easy-spec:other", "improvement:plan-mode:codex"):
+            with self.assertRaisesRegex(ValueError, f"unknown cell: {name}"):
+                run.select([name])
+
+    def test_cells_of_a_scenario_run_together(self):
+        together = threading.Barrier(len(CLIS), timeout=5)  # breaks unless the three are running at once
+        done = []
+
+        def run_cell(name):
+            scenario = name.split(":")[0]
+            together.wait()
+            done.append(scenario)
+            return {"cli": "claude", "tokens": 1}
+
+        run.run_batches(run.batches(run.select([])), run_cell)
+        self.assertEqual(done, [s for s in SCENARIOS for _ in CLIS])
+
+    def test_no_tokens_in_the_first_scenario_stops_the_others(self):
+        started = []
+        with self.assertRaisesRegex(SystemExit, "codex used no tokens in planted-defect"):
+            started = self.run_batches([], lambda name: started.append(name) or (None if "codex" in name else 1))
+        self.assertEqual(sorted(started), sorted(f"planted-defect:easy-spec:{c}" for c in CLIS))
+
+    def test_no_tokens_later_or_with_one_scenario_does_not_stop(self):
+        self.assertEqual(len(self.run_batches([], lambda name: None if name.startswith("improvement") else 1)), 9)
+        self.assertEqual(len(self.run_batches(["planted-defect:easy-spec:codex"], lambda name: None)), 1)
+
+
+class Stages(unittest.TestCase):
+    """cell.run_stages with a clock and CLIs that only pass the time."""
+
+    def run_stages(self, flow="easy-spec", seconds={}, exits={}, nothing=()):
+        """seconds and exits are by stage; a stage in nothing delivers nothing."""
+        self.now, self.calls, self.snapshots = 1000.0, [], []
+        record = {"stages": []}
+
+        def execute(number, stage, prompt, fresh, left):
+            self.calls.append((number, stage, prompt, fresh, left))
+            took = seconds.get(stage, 10)
+            self.now += min(took, left)
+            return ("cut" if took > left else exits.get(stage, 0)), []
+
+        plan = cell.stages("claude", flow, "improvement", "REQUEST", lambda: "SPC-001")
+        cell.run_stages(plan, record, cell.max_replies(flow), execute, lambda stage, events: stage not in nothing,
+                        lambda events: "Done.", lambda: self.snapshots.append(self.calls[-1][1]), lambda: None,
+                        clock=lambda: self.now)
+        return record
+
+    def test_the_stages_share_600_s_and_es_verify_has_300_s_of_its_own(self):
+        record = self.run_stages(seconds={"init": 100, "spec": 200, "code": 250, "verify": 120})
+        self.assertEqual([(c[0], c[1], c[4]) for c in self.calls],
+                         [(0, "init", 600), (1, "spec", 500), (2, "code", 300), (3, "verify", 300)])
+        self.assertEqual((record["seconds"], record["verify_seconds"]), (550, 120))
+        self.assertEqual(self.snapshots, ["code"])
+
+    def test_es_verify_is_cut_at_its_own_limit(self):
+        record = self.run_stages(seconds={"verify": 900})
+        verify = record["stages"][-1]
+        self.assertEqual((verify["exit"], verify["seconds"], verify["delivered"]), ("cut", 300, False))
+        self.assertEqual((record["seconds"], record["verify_seconds"]), (30, 300))
+
+    def test_no_es_verify_unless_es_code_ended_normally(self):
+        for kwargs in ({"seconds": {"code": 900}}, {"exits": {"code": 1}}, {"seconds": {"spec": 590}}):
+            record = self.run_stages(**kwargs)
+            self.assertNotIn("verify", [s["stage"] for s in record["stages"]], kwargs)
+            self.assertNotIn("verify_seconds", record)
+            self.assertEqual(self.snapshots, [])
+
+    def test_a_failed_stage_stops_the_flow(self):
+        record = self.run_stages(exits={"spec": 1})
+        self.assertEqual([s["stage"] for s in record["stages"]], ["init", "spec"])
+
+    def test_easy_spec_step_that_delivers_nothing_gets_no_fixed_reply(self):
+        record = self.run_stages(nothing=("init",))
+        self.assertEqual([s["stage"] for s in record["stages"]], ["init", "spec", "code", "verify"])
+        self.assertFalse(record["stages"][0]["delivered"])
+        self.assertNotIn(cell.REPLY, [c[2] for c in self.calls])
+
+    def test_plan_mode_step_that_delivers_nothing_gets_the_fixed_reply_twice(self):
+        record = self.run_stages("plan-mode", nothing=("plan",))
+        self.assertEqual([s["stage"] for s in record["stages"]], ["plan", "plan", "plan", "implement"])
+        self.assertEqual([(c[2], c[3]) for c in self.calls[1:3]], [(cell.REPLY, False)] * 2)
+
+
+class Delivered(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.ws = Path(tmp.name)
+
+    def delivered(self, stage, events=()):
+        return cell.delivered("claude", stage, list(events), self.ws)
+
+    def write(self, path, text):
+        (self.ws / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.ws / path).write_text(text)
+
+    def test_each_step_of_easy_spec_needs_its_result(self):
+        for stage in ("init", "spec", "code", "verify"):
+            self.assertFalse(self.delivered(stage), stage)
+        self.write(".es/project.md", "# Project")
+        self.write(".es/specs/SPC-001-x/spec.md", "## Objective\n<objective>\n")
+        self.write(".es/specs/SPC-001-x/proofs.md", "- C01: PENDING\n")
+        self.assertEqual([self.delivered(s) for s in ("init", "spec", "code")], [True, False, False])
+        self.write(".es/specs/SPC-001-x/spec.md", "## Objective\nCap fees.\n")
+        self.write(".es/specs/SPC-001-x/proofs.md", "- C01: test_fees.py\n")
+        self.assertTrue(self.delivered("spec") and self.delivered("code"))
+        self.assertTrue(self.delivered("verify", [{"type": "result", "result": "No problems."}]))
+
+
+class Logs(unittest.TestCase):
+    def test_incomplete_line_is_ignored(self):
+        self.assertEqual(cell.parsed('{"type": "result"}\nnot an event\n{"type":"res'), [{"type": "result"}])
+
+    def test_final_answer_of_each_cli(self):
+        events = {"claude": [{"type": "result", "result": "Done."}],
+                  "codex": [{"type": "item.completed", "item": {"type": "agent_message", "text": "Done."}}],
+                  "agy": [{"event": "result", "result": {"response": "Done."}}]}
+        for cli in CLIS:
+            self.assertEqual(cell.final_answer(cli, events[cli]), "Done.", cli)
+            self.assertEqual(cell.final_answer(cli, []), "", cli)
+
+
+class States(unittest.TestCase):
+    """result.json holds the state without es-verify and the one with it."""
+
+    def test_es_verify_is_counted_apart(self):
+        record = {"seconds": 100.0, "verify_seconds": 40.0, "stages": [
+            {"stage": "code", "exit": 0}, {"stage": "verify", "exit": "cut"}]}
+        turn = json.dumps({"type": "turn.completed",
+                           "usage": {"input_tokens": 1100, "cached_input_tokens": 1000, "output_tokens": 10}})
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "out").mkdir()
+            for number, stage in enumerate(("code", "verify")):  # a session each, as each step starts one
+                thread = json.dumps({"type": "thread.started", "thread_id": stage})
+                (folder / f"out/{number}-{stage}.jsonl").write_text(f"{thread}\n{turn}\n")
+            without, with_ = (run.state(folder, folder, "codex", "improvement", record, verify, {})
+                              for verify in (False, True))
+        self.assertEqual((without["seconds"], with_["seconds"]), (100.0, 140.0))
+        self.assertEqual((without["tokens"], with_["tokens"]), (1110, 2220))
+        self.assertEqual((without["new_tokens"], with_["new_tokens"]), (110, 220))
+        self.assertEqual((without["cut"], with_["cut"]), (False, True))
 
 
 if __name__ == "__main__":
