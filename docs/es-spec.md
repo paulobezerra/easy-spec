@@ -18,8 +18,8 @@ Types: `new`, `improvement`, `bug`, `refactor`, `no-code` (documentation, prompt
 
 - The ID is the one given; otherwise the next free number of the front, or `SPC-NNN`.
 - The file is `.es/specs/<ID>-<short title>/spec.md`, the title cut to at most six words and 40 characters. Every later call takes only the ID and also finds folders named by the ID alone.
-- An ID that already has a spec, here or on a local branch, is refused.
-- With `GIT=agent` it also creates the branch `feature/`, `bugfix/`, `chore/` (no-code) or `refactor/` followed by the folder name. The branch starts from `BASE_BRANCH`, or from the current branch when the base lacks the committed `.es/project.md` and `.es/config.env`. With `GIT=user` git is not touched.
+- An ID that already has a spec is refused: here and, with `GIT=agent`, on a local branch.
+- With `GIT=agent` it also creates the branch `feature/`, `bugfix/`, `chore/` (no-code) or `refactor/` followed by the folder name. The branch starts from `BASE_BRANCH`, or from the current branch when the base lacks the committed `.es/project.md` and `.es/config.env`. With `GIT=user` git is not touched and no branch is looked at: the ID and the next number come from what is in the folder.
 
 ### Contents
 Sections: Objective, Context, Acceptance criteria, Tasks and Waves.

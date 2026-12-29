@@ -16,14 +16,17 @@ The tool in `es-init` does the mechanical work. The agent judges, following `tex
 | Call | What is verified |
 |---|---|
 | `verify <ID>` | Only that spec, on its branch with `GIT=agent` |
-| `verify` outside the base branch | What the branch changed, uncommitted work included, and the specs whose folder changed |
-| `verify` on the base branch, or with no commits | The whole project |
+| `verify` with `GIT=user` | The whole project |
+| `verify` with `GIT=agent`, outside the base branch | What the branch changed, uncommitted work included, and the specs whose folder changed |
+| `verify` with `GIT=agent`, on the base branch or with no commits | The whole project |
+
+With `GIT=user` only what is in the folder counts: no branch and no history is read, and git gives only the list of versioned files.
 
 ### What the tool gives
 
-- The specs, newest first, each marked documented or not.
+- The specs, newest first (by folder name with `GIT=user`), each marked documented or not.
 - Each criterion beside its proof and the cited test. A documented spec has none when `VERIFY_DOCS=yes`.
-- The files each spec changed, taken from the commits that carry its ID and, on its branch, the uncommitted ones.
+- With `GIT=agent`, the files each spec changed, taken from the commits that carry its ID and, on its branch, the uncommitted ones.
 - The documents to compare, and the possibly stale ones: out of scope but listing a changed file.
 - For the whole project with `VERIFY_DOCS=yes`, the tracked files no document covers.
 - Problems, with file, line and fix: a missing, `PENDING` or wrongly formed proof, a cited test that does not exist, structure errors and bad `Specs:` or `Files:` lines. Any of them makes it exit 1.

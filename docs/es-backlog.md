@@ -17,7 +17,7 @@ For whoever has requirements in a file, pasted text or something read through MC
 - Only the backlog files written are committed. The answer lists the items, the merges and what was left out of the source and why, and ends with `es-spec <ID>`.
 
 ### Status
-`backlog [front]` prints one line per item: front, ID, status and title, with the branch when the spec is only on one.
+`backlog [front]` prints one line per item: front, ID, status and title, with the branch when the spec is only on one (`GIT=agent`; with `GIT=user` only the folder is read).
 
 | Status | Meaning |
 |---|---|

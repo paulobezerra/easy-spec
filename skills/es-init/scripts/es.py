@@ -423,6 +423,11 @@ def lines_of(values, *keys):
     return "\n".join(f"{key}={values[key]}" for key in keys or KEYS)
 
 
+def step_values(values):
+    """The values a step works by: with git in the user's hands, no branch counts."""
+    return lines_of(values, *(k for k in KEYS if k != "BASE_BRANCH" or values["GIT"] == "agent"))
+
+
 def configure(root, args):
     """Show the values, or write them. Nothing is written unless every key ends up valid."""
     path = root / CONFIG
@@ -1004,15 +1009,16 @@ def follows_model(text):
 
 
 def own_format(root, path):
-    """Whether docs/ has a format of its own: it holds documents and none follows the model. They are
-    read as committed, so that what is being written does not decide; with none committed, the others on disk."""
+    """Whether docs/ has a format of its own: it holds documents and none follows the model. When git is
+    the agent's they are read as committed, so that what is being written does not decide; with none
+    committed, or with git in the user's hands, the others on disk."""
     texts = []
     try:
-        listed = git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "docs")
-        if listed.returncode == 0:
+        listed = git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "docs") if git_is_agents(root) else None
+        if listed and listed.returncode == 0:
             texts = [git(root, "show", f"HEAD:./{name}").stdout for name in listed.stdout.split("\0")
                      if Path(name).suffix.lower() in DOC_SUFFIXES]
-    except Fail:  # git is not installed
+    except Fail:  # git is not installed, or the config is broken
         pass
     if not texts:
         texts = [other.read_bytes().decode("utf-8-sig", "replace") for other in (root / "docs").rglob("*")
@@ -1335,12 +1341,13 @@ def verify(root, item_id):
     values = required_config(root)
     docs_on, base = values["VERIFY_DOCS"] == "yes", values["BASE_BRANCH"]
     head = []
-    if item_id and git_is_agents(root):
+    agents = git_is_agents(root)  # else only the folder counts: no branch and no history
+    if item_id and agents:
         head.append(make_branch(root, item_id)["message"])
         values = required_config(root)  # the branch switch may have changed the file
         docs_on = values["VERIFY_DOCS"] == "yes"
     try:
-        in_git = git(root, "rev-parse", "--verify", "-q", "HEAD").returncode == 0
+        in_git = agents and git(root, "rev-parse", "--verify", "-q", "HEAD").returncode == 0
     except Fail:  # git is not installed
         in_git = False
     current = git(root, "branch", "--show-current").stdout.strip() if in_git else ""
@@ -1358,7 +1365,9 @@ def verify(root, item_id):
         scope = f"what {current or 'this checkout'} changed relative to {base}"
     else:
         chosen = list(specs)
-        scope = f"the whole project (on {base})" if in_git else "the whole project (no commits to compare)"
+        scope = "the whole project"
+        if agents:
+            scope += f" (on {base})" if in_git else " (no commits to compare)"
 
     commits = history(root, "HEAD") if in_git else []
     local = uncommitted(root) if in_git else set()
@@ -1405,7 +1414,7 @@ def verify(root, item_id):
     asked = whole and docs_on
     loose = uncovered(root, {f for d in docs for f in d["files"]}) if asked else None
 
-    head += [f"Scope: {scope}.", lines_of(values)]
+    head += [f"Scope: {scope}.", step_values(values)]
     if changed:
         head.append("Changed:\n" + "\n".join(f"  {p}" for p in changed))
     for entry in report:
@@ -1418,9 +1427,9 @@ def verify(root, item_id):
             where = f" (proofs.md:{one['line']})" if one["line"] else ""
             tests = f"  => {', '.join(one['test'])}" if one["test"] else ""
             lines.append(f"    proof{where}: {one['proof'] or 'none'}{tests}")
+        why = ", no commit carries its ID and nothing uncommitted is its own" if agents else ""
         lines.append("Files it changed: " + ", ".join(entry["files"]) if entry["files"] else
-                     "Files it changed: unknown, no commit carries its ID and nothing uncommitted is its own; "
-                     "search the code.")
+                     f"Files it changed: unknown{why}; search the code.")
         head.append("\n".join(lines))
     if not report:
         head.append("No spec in scope.")
@@ -1551,7 +1560,7 @@ def start(root, item_id):
     values = config_of(root)  # read again: the branch switch may have changed the file
     parts = [branch["message"] if branch else "Git belongs to the user."]
     if values:
-        parts.append(lines_of(values))
+        parts.append(step_values(values))
     parts.append(f"--- {doc.name} ---\n{text}")
     if record.is_file():
         parts.append(f"--- {rel(root, record)} ---\n{read(root, record).strip()}")

@@ -7,7 +7,7 @@ description: Implement an easy-spec spec and record a proof for every acceptance
 
 Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, say that the easy-spec set is incomplete, tell the user to reinstall it as the easy-spec README says, and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
 
-1. Start: it switches to the spec's branch, checks the spec, creates the proof record and prints both, followed by the order of work for its task types and the rules for its proof types; follow them. Read the project file in the same command:
+1. Start: with `GIT=agent` it switches to the spec's branch; it checks the spec, creates the proof record and prints both, followed by the order of work for its task types and the rules for its proof types; follow them. Read the project file in the same command:
    `cat .es/project.md; python3 <folder>/scripts/es.py start SPC-001`
    If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request. Suggest es-spec only if `start` says there is no spec.
 2. Only when a wave has parallel tasks, also get:

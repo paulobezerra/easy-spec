@@ -20,7 +20,7 @@ The agent finds in the project what it is and which commands it has, asks only w
 | Key | Values | Decides |
 |---|---|---|
 | `GIT` | `agent`, `user` | Whether the tool creates branches and commits |
-| `BASE_BRANCH` | A local branch name, without spaces, not starting with `-` or `origin/` | Where branches start and what `es-verify` compares with |
+| `BASE_BRANCH` | A local branch name, without spaces, not starting with `-` or `origin/` | Where branches start and what `es-verify` compares with, only with `GIT=agent` |
 | `VERIFY_DOCS` | `yes`, `no` | Whether `es-verify` writes documents (see `es-verify.md`) |
 | `ARTIFACT_LANGUAGE` | `en`, `pt-BR` | Language of everything recorded in the project |
 

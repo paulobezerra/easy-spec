@@ -4,10 +4,6 @@
 
 ## Items
 
-### FIX-001 — new spec sees the specs on other branches when git belongs to the user
-
-With `GIT=user`, `skills/es-init/scripts/es.py:1509` (`new_spec`) does not look at other local branches, so `new spec --id <ID>` creates a second spec for an ID whose spec is only on another branch. The automatic numbering (`es.py:827`, `used_ids`) ignores those branches too and can repeat a number. `docs/es-spec.md` says such an ID is refused. The branches must be read, which changes nothing in git.
-
 ### FIX-002 — Backlog status does not count an empty proof as proven
 
 In `skills/es-init/scripts/es.py:880` (`item_status`), a line `- C01:` with nothing after it in `proofs.md` is read as a proof, because the expression takes the colon itself as the proof. `check` reports "C01 has no proof", but `backlog` shows the criterion as proven. The status must be `pending`.
