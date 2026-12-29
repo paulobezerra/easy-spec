@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>easy-spec: spec-driven development skills for coding agents</title>
+<meta name="description" content="Spec-driven development skills for Claude Code, Codex and Antigravity.">
+<style>
+:root{--bg:#0b0d12;--panel:#141824;--line:#262d40;--fg:#e8ebf3;--mut:#9aa4bd;--acc:#7c9cff;--code:#0f1320}
+@media (prefers-color-scheme:light){:root{--bg:#f7f8fb;--panel:#fff;--line:#dde1ec;--fg:#151a29;--mut:#5a647d;--acc:#3b5bdb;--code:#eef1f8}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:860px;margin:0 auto;padding:0 22px}
+nav{border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;flex-wrap:wrap;gap:6px 18px;padding-top:14px;padding-bottom:14px}
+nav b{margin-right:auto}
+h1{font-size:clamp(1.7rem,5vw,2.4rem);line-height:1.2;margin:48px 0 0}
+h2{margin:52px 0 12px}
+h3{margin:18px 0 6px;font-size:1rem}
+.lead{color:var(--mut);font-size:1.1rem}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{background:var(--code);border-radius:6px;padding:.08em .35em;font-size:.88em}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;margin:0;font-size:.9rem}
+pre code{background:none;padding:0}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--panel)}
+th,td{border:1px solid var(--line);padding:10px 12px;text-align:left;vertical-align:top}
+footer{border-top:1px solid var(--line);margin-top:56px;padding:22px 0 40px;color:var(--mut)}
+</style>
+</head>
+<body>
+<nav>
+<div class="wrap">
+<b>easy-spec</b>
+<a href="#install">Install</a>
+<a href="#flow">Flow</a>
+<a href="#git">Git</a>
+<a href="#values">Values</a>
+<a href="https://github.com/paulobezerra/easy-spec">GitHub</a>
+</div>
+</nav>
+<main class="wrap">
+<h1>Spec-driven development skills for coding agents</h1>
+<p class="lead">A short spec with testable acceptance criteria, then code with a proof recorded for each one.</p>
+
+<section id="install">
+<h2>Install</h2>
+<p>Run in your project's folder. You need Node.js (for <code>npx</code>), Python 3 and Git.</p>
+<h3>Claude Code</h3>
+<pre><code>npx skills add paulobezerra/easy-spec --skill '*' --agent claude-code</code></pre>
+<h3>Codex</h3>
+<pre><code>npx skills add paulobezerra/easy-spec --skill '*' --agent codex</code></pre>
+<h3>Antigravity</h3>
+<pre><code>npx skills add paulobezerra/easy-spec --skill '*' --agent antigravity</code></pre>
+<p>Keep the whole set: the skills do not work one by one.</p>
+</section>
+
+<section id="flow">
+<h2>Flow</h2>
+<p>Call a skill with <code>/</code> in Claude Code and Antigravity (<code>/es-spec</code>), and with <code>$</code> in Codex (<code>$es-spec</code>).</p>
+<div class="scroll">
+<table>
+<tr><th>Step</th><th>You call</th><th>You get</th></tr>
+<tr><td>1</td><td><code>es-init</code></td><td>The project set up: <code>.es/project.md</code> and <code>.es/config.env</code></td></tr>
+<tr><td>2 (optional)</td><td><code>es-backlog &lt;source&gt;</code></td><td>Backlog items in <code>.es/backlog/</code>, from a file, pasted text or something read through MCP</td></tr>
+<tr><td>3</td><td><code>es-spec &lt;item ID or request&gt;</code></td><td>A spec with acceptance criteria and tasks in <code>.es/specs/</code>. Open doubts are asked first</td></tr>
+<tr><td>4</td><td><code>es-code &lt;ID&gt;</code></td><td>The implementation and a <code>proofs.md</code>: each criterion has its proof or stays <code>PENDING</code></td></tr>
+<tr><td>5</td><td><code>es-verify &lt;ID&gt;</code></td><td>The problems found and, if you chose documentation in <code>es-init</code>, the current behavior in <code>docs/</code></td></tr>
+</table>
+</div>
+</section>
+
+<section id="when">
+<h2>When to use what</h2>
+<ul>
+<li><b>Small delivery:</b> run <code>es-spec</code> and <code>es-code</code> in the same session.</li>
+<li><b>Large delivery:</b> run them in separate sessions.</li>
+</ul>
+</section>
+
+<section id="git">
+<h2>Git</h2>
+<p>In <code>es-init</code> you choose who handles Git:</p>
+<ul>
+<li><b>The agent:</b> it creates branches and commits. It never pushes or opens a pull request.</li>
+<li><b>You:</b> nothing in Git is touched.</li>
+</ul>
+<p><b>Protected default branch?</b> Update it, create a new branch from it and run <code>es-verify all</code> there. With documentation turned on, the documents go in by pull request.</p>
+</section>
+
+<section id="values">
+<h2>Values</h2>
+<p>First, is it right? <b>Efficient:</b> does it solve the problem? <b>Effective:</b> does it match the initial need?</p>
+<p>Only then, what does it cost? <b>Agile:</b> is there a faster way? <b>Economical:</b> is it more than needed?</p>
+</section>
+</main>
+<footer>
+<div class="wrap">MIT license · <a href="https://github.com/paulobezerra/easy-spec">github.com/paulobezerra/easy-spec</a></div>
+</footer>
+</body>
+</html>
