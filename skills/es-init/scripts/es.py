@@ -32,9 +32,10 @@ CALLS = {
 }
 
 DOUBT_ORDER = (
-    "Never guess. To settle a doubt: 1) this tool; 2) the project's files, code and "
-    "documentation (es-spec may also use the internet); 3) the user.\n"
-    "Verify facts yourself; ask the user for decisions nobody has made."
+    "Never guess. To settle a doubt: 1) what the user already said; 2) this tool; "
+    "3) the project's files, code, documentation, configuration and git history; "
+    "4) the web, when something in the project stays unclear; 5) the user.\n"
+    "Verify facts yourself; ask the user only what is still open."
 )
 
 SEPARATOR = re.compile(r"\s+[—–-]\s+|:\s+")

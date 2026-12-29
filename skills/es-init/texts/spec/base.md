@@ -14,7 +14,10 @@ Only the template's sections, no code design. Headings in English, content in th
 - A value, limit, format, message, status or behavior nobody defined is a gap. For input, say what is accepted and what is rejected.
 
 ## Doubts
-This tool; then project, documentation, internet, small experiments outside the project (ask if large); then the user, all at once. Never choose for the user. Context lists each file es-code will read or change, with why, and confirms viability.
+No fixed list of questions. For each thing you need, in this order: what the user already said; this tool; the project (files, documentation, agent instructions, configuration, git history); the web, when something in the project stays unclear (a tool, convention or command you do not know well); small experiments outside the project (ask if large); the user, only for what is still unanswered or not fully understood. Nothing left: ask nothing and go on. Do not ask to confirm what you found, or what easy-spec's rules already define. Never assume or choose for the user: a preference written nowhere is a question.
+Ask all at once, after the analysis, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code): short options, each with its consequence, the recommended one first when you have grounds. Without that tool, one short numbered message.
+
+Context lists each file es-code will read or change, with why, and confirms viability.
 
 ## Tasks
 `- T01 [bug] (C01, C02): ...`, typed by work (a `spec` name), tests included, none only for tests. One wave shares no file.

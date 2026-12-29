@@ -7,7 +7,7 @@ description: Write a short spec with testable acceptance criteria, tasks and wav
 
 Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, show `npx skills add paulobezerra/easy-spec --skill '*'` and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
 
-1. Read `.es/project.md` and the request (a backlog item is in `.es/backlog/`). If `.es/project.md` is missing, ask the user whether you may run es-init now. With a yes, run it and then continue this request.
+1. Read `.es/project.md` and the request (a backlog item is in `.es/backlog/`). If `.es/project.md` is missing, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request.
 2. Get the rules, naming every type that applies (`new`, `improvement`, `bug`, `refactor`, `no-code`, or `general` when none fits), and follow them:
    `python3 <folder>/scripts/es.py spec bug`
 3. Only after the user answered your questions, create the spec (ID, branch and file at once). `--id` for an ID from the source, `--front` for a backlog front, neither otherwise:

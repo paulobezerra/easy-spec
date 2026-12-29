@@ -9,7 +9,7 @@ Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` 
 
 1. Start: it switches to the spec's branch, checks the spec, creates the proof record and prints both, followed by the order of work for its task types and the rules for its proof types; follow them. Read the project file in the same command:
    `cat .es/project.md; python3 <folder>/scripts/es.py start SPC-001`
-   If `.es/project.md` is missing, ask the user whether you may run es-init now. With a yes, run it and then continue this request. Suggest es-spec only if `start` says there is no spec.
+   If `.es/project.md` is missing, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request. Suggest es-spec only if `start` says there is no spec.
 2. Only when a wave has parallel tasks, also get:
    `python3 <folder>/scripts/es.py help subagents`
 3. At the end, write `proofs.md` whole in one command, without reading it (`start` printed it), then one commit with every file you created, changed or deleted, `proofs.md` included:
