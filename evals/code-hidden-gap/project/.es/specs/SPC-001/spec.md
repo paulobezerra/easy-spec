@@ -1,0 +1,20 @@
+# SPC-001 — Validate and limit links
+
+## Objective
+Reject bad URLs and stop one store from growing without bound.
+
+## Context
+`Store` is in links/store.py. Errors live in links/errors.py.
+
+## Acceptance criteria
+- C01 [unit] add("ftp://x.com") or add("") -> raises InvalidUrl (a LinkError), nothing stored
+- C02 [unit] resolve of an unknown code -> raises NotFound
+- C03 [unit] add of a new url when the store is at the plan limit -> raises LimitReached (a LinkError)
+
+## Tasks
+- T01 (C01): validate the URL
+- T02 (C02): raise NotFound
+- T03 (C03): enforce the limit
+
+## Waves
+1. T01, T02, T03

@@ -1,0 +1,1 @@
+/es-spec Links must expire 30 days after they are created, and an expired link must not resolve any more.

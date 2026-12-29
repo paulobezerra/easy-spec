@@ -1,0 +1,741 @@
+#!/usr/bin/env python3
+"""easy-spec tool: joins ready-made texts and does the mechanical work.
+
+It never judges what a spec says, never searches and never uses the network.
+Standard library only.
+"""
+
+import json
+import re
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent
+TEXTS = SKILL / "texts"
+TEMPLATES = SKILL / "templates"
+
+USAGE = """usage: es.py <command> [--json] [--root DIR]
+  spec <type>... [topic]...      context for es-spec
+  code <proof>... [topic]...     context for es-code
+  help <topic>...                extra guidance
+  new project                    create .es/project.md
+  new spec [--id ID | --front NAME] [--title TITLE]
+  new proofs <ID>                one PENDING line per criterion
+  new backlog <front>
+  id <front>                     next free ID (use "spc" for a spec with no front)
+  check <ID | file>              structure only
+  branch <ID>                    create or switch to es/<ID>
+  backlog [front]                where each item stands
+--json works on new, id, check, branch and backlog."""
+
+DOUBT_ORDER = (
+    "Never guess. To settle a doubt: 1) this tool; 2) the project's files, code and "
+    "documentation (es-spec may also use the internet); 3) the user.\n"
+    "Verify facts yourself; ask the user for decisions nobody has made."
+)
+
+SEPARATOR = re.compile(r"\s+[—–-]\s+|:\s+")
+CODE_SPAN = re.compile(r"(`+).+?\1")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+GLUED_HEADING = re.compile(r"^ {0,3}#{2,3}(?![#\s])(?!!)")
+BULLET = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
+CRITERION = re.compile(r"^(?:\*\*)?C(\d+)(?!\d)(?:\*\*)?\s*[:.—–-]?\s*(.*)$", re.I)
+TASK = re.compile(r"^(?:\[[ xX]?\]\s*)?(?:\*\*)?T(\d+)(?!\d)(?:\*\*)?(.*)$")
+ARROW = re.compile(r"->|→|=>")
+PENDING = re.compile(r"^\W*(PENDING|PENDENTE)\b", re.I)
+
+
+class Fail(Exception):
+    def __init__(self, message, fix="", file=None, line=None):
+        super().__init__(message)
+        self.item = {"file": file, "line": line, "message": message, "fix": fix}
+
+
+def render(problem):
+    where = problem.get("file") or ""
+    if where and problem.get("line"):
+        where += f":{problem['line']}"
+    text = f"{where}: {problem['message']}" if where else problem["message"]
+    return f"{text} Fix: {problem['fix']}" if problem.get("fix") else text
+
+
+# ---------------------------------------------------------------- files
+
+def find_root(explicit):
+    if explicit:
+        return Path(explicit).resolve()
+    here = Path.cwd().resolve()
+    for folder in (here, *here.parents):
+        if (folder / ".es" / "project.md").is_file():
+            return folder
+        if (folder / ".git").exists():
+            return folder
+    return here
+
+
+def inside(root, path):
+    """Refuse any path that resolves outside the project, symlinks included."""
+    resolved = path.resolve()
+    if resolved != root and root not in resolved.parents:
+        raise Fail(f"'{path}' is outside the project folder.", "Use a path inside the project.")
+    return path
+
+
+def rel(root, path):
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def decode(data, name):
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        line = data[: error.start].count(b"\n") + 1
+        raise Fail("The file is not valid UTF-8.", "Save it as UTF-8.", name, line)
+    return unicodedata.normalize("NFC", text)
+
+
+def read(root, path):
+    name = rel(root, path)
+    if not inside(root, path).is_file():
+        raise Fail("File not found.", "Create it first.", name)
+    return decode(path.read_bytes(), name)
+
+
+def create(root, path, text):
+    inside(root, path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with path.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+    except FileExistsError:
+        raise Fail("The file already exists and was not changed.", "Edit it instead.", rel(root, path))
+    return rel(root, path)
+
+
+def template(name):
+    return (TEMPLATES / f"{name}.md").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- names
+
+def plain(text):
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def slug(front):
+    value = re.sub(r"[^a-z0-9]+", "-", plain(front).lower()).strip("-")
+    if not value:
+        raise Fail(f"'{front}' has no letters or digits.", "Give the front a name.")
+    return value
+
+
+def folder_name(item_id):
+    """Folder and branch name for an ID; the ID itself is never changed."""
+    value = re.sub(r"[^A-Za-z0-9._-]+", "-", plain(item_id.strip()))
+    value = re.sub(r"\.{2,}", ".", value).strip(".-")
+    if value.endswith(".lock"):
+        value = value[:-5] + "-lock"
+    if not value:
+        raise Fail(f"'{item_id}' cannot name a folder.", "Use an ID with letters or digits.")
+    return value
+
+
+def spec_dir(root, item_id):
+    return root / ".es" / "specs" / folder_name(item_id)
+
+
+# ---------------------------------------------------------------- markdown
+
+def scan(text, name):
+    """Lines with comments and code blocks blanked. An unclosed block is a problem,
+    never a silent way to hide what follows it."""
+    visible, hidden, problems = [], [], []
+    fence, comment, opened = None, False, 0
+    for number, line in enumerate(text.splitlines(), 1):
+        if fence:
+            mark = FENCE.match(line)
+            if mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+                fence = None
+            else:
+                hidden.append((number, line))
+            visible.append("")
+            continue
+        if comment:
+            if "-->" not in line:
+                hidden.append((number, line))
+                visible.append("")
+                continue
+            comment, line = False, line.split("-->", 1)[1]
+        mark = FENCE.match(line)
+        if mark and not (mark.group(1)[0] == "`" and "`" in mark.group(2)):
+            fence, opened = mark.group(1), number
+            visible.append("")
+            continue
+        spans = [m.span() for m in CODE_SPAN.finditer(line)]
+        kept, position = "", 0
+        while True:
+            start = line.find("<!--", position)
+            while start >= 0 and any(a <= start < b for a, b in spans):
+                start = line.find("<!--", start + 4)
+            if start < 0:
+                kept += line[position:]
+                break
+            kept += line[position:start]
+            end = line.find("-->", start + 4)
+            if end < 0:
+                comment, opened = True, number
+                break
+            position = end + 3
+        visible.append(kept)
+    if fence or comment:
+        kind = "code block" if fence else "HTML comment"
+        problems.append({"file": name, "line": opened, "message": f"This {kind} is never closed.",
+                         "fix": "Close it."})
+    return visible, hidden, problems
+
+
+class Doc:
+    def __init__(self, root, path, kind):
+        self.name = rel(root, path)
+        self.lines, self.hidden, self.problems = scan(read(root, path), self.name)
+        for number, line in enumerate(self.lines, 1):
+            if GLUED_HEADING.match(line):
+                self.add(number, "Heading without a space after '#'.", "Write '## Title' or '### Title'.")
+        markers = set(re.findall(r"<[^<>\n]+>", "\n".join(scan(template(kind), kind)[0])))
+        for number, line in enumerate(self.lines, 1):
+            bare = CODE_SPAN.sub("", line)
+            for marker in sorted(markers):
+                if marker in bare:
+                    self.add(number, f"Unfilled template field {marker}.", "Replace it, or put it in backticks if it is literal.")
+
+    def add(self, line, message, fix):
+        self.problems.append({"file": self.name, "line": line, "message": message, "fix": fix})
+
+    def section(self, title):
+        """(heading line, [(line number, text)]) or None."""
+        found, body = None, []
+        for number, line in enumerate(self.lines, 1):
+            if re.match(r"^ {0,3}#{1,2}\s", line):
+                if found:
+                    break
+                if line.lstrip("# ").strip().rstrip(":").strip().lower() == title.lower():
+                    found = number
+            elif found:
+                body.append((number, line))
+        return (found, body) if found else None
+
+    def require(self, *titles):
+        for title in titles:
+            part = self.section(title)
+            if not part:
+                self.add(1, f"Missing section '## {title}'.", "Add it with that exact heading.")
+                continue
+            number, body = part
+            filled = any(line.strip() for _, line in body) or any(
+                number < n <= (body[-1][0] if body else number) for n, _ in self.hidden)
+            if not filled:
+                self.add(number, f"Section '## {title}' is empty.", "Fill it in.")
+
+
+def entries(body):
+    """Top-level list items of a section, with their continuation lines joined."""
+    found = []
+    for number, line in body:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = BULLET.match(line)
+        if match:
+            found.append([number, line[match.end():].strip()])
+        elif found:
+            found[-1][1] += " " + line.strip()
+        else:
+            found.append([number, line.strip()])
+    return found
+
+
+def code(number):
+    return f"C{int(number):02d}"
+
+
+# ---------------------------------------------------------------- documents
+
+def settings(root):
+    path = root / ".es" / "project.md"
+    if not path.is_file():
+        raise Fail("No .es/project.md in this project.", "Run es-init first.")
+    doc = Doc(root, path, "project")
+    values = {}
+    part = doc.section("Settings")
+    for number, line in part[1] if part else []:
+        match = re.match(r"^\s*[-*]\s+\**([a-z-]+)\s*:\**\s*(.*)$", line, re.I)
+        if match:
+            values[match.group(1).lower()] = (number, match.group(2).strip().strip("`*"))
+    return doc, values
+
+
+def setting(values, key):
+    return values.get(key, (None, ""))[1]
+
+
+def git_is_agents(root):
+    if not (root / ".es" / "project.md").is_file():
+        return False
+    return setting(settings(root)[1], "git").lower() == "agent"
+
+
+def check_project(root):
+    doc, values = settings(root)
+    doc.require("Settings", "Context", "Practices", "Checks", "Test requirements")
+    allowed = {"git": ("agent", "user"), "verify-on-commit": ("yes", "no"), "verify-docs": ("yes", "no")}
+    for key, options in allowed.items():
+        number, value = values.get(key, (1, ""))
+        if value.lower() not in options:
+            doc.add(number, f"Setting '{key}' must be {' or '.join(options)}.", f"Write '- {key}: {options[0]}'.")
+    if setting(values, "git").lower() == "agent" and not setting(values, "base-branch"):
+        doc.add(1, "Setting 'base-branch' is missing.", "Write '- base-branch: <local branch name>'.")
+    return doc.problems
+
+
+def proof_types():
+    return (TEXTS / "proof-types.txt").read_text(encoding="utf-8").split()
+
+
+def parse_spec(root, path):
+    doc = Doc(root, path, "spec")
+    if not any(re.match(r"^#\s+\S", line) and SEPARATOR.search(line) for line in doc.lines):
+        doc.add(1, "Missing title line.", "Write '# <ID> — <title>'.")
+    doc.require("Objective", "Context", "Acceptance criteria", "Tasks", "Waves")
+    criteria = {}
+    part = doc.section("Acceptance criteria")
+    types = proof_types()
+    for number, text in entries(part[1]) if part else []:
+        match = CRITERION.match(text)
+        if not match:
+            doc.add(number, "Criterion without a code.", "Start it with '- C01 [type] action -> expected result'.")
+            continue
+        name, rest = code(match.group(1)), match.group(2)
+        if name in criteria:
+            doc.add(number, f"{name} is used twice.", "Give each criterion its own code.")
+        criteria[name] = number
+        tag = re.match(r"^\[([^\]]*)\]\s*(.*)$", rest)
+        if not tag or tag.group(1).strip().lower() not in types:
+            doc.add(number, f"{name} has no valid proof type.", f"Add one of [{'] ['.join(types)}] after the code.")
+        sides = ARROW.split(tag.group(2) if tag else rest, maxsplit=1)
+        if len(sides) < 2 or not sides[1].strip():
+            doc.add(number, f"{name} has no expected result.", "End it with '-> expected result'.")
+    if part and not criteria:
+        doc.add(part[0], "No acceptance criteria.", "Add '- C01 [type] action -> expected result'.")
+
+    covered = set()
+    part = doc.section("Tasks")
+    for number, text in entries(part[1]) if part else []:
+        match = TASK.match(text)
+        if not match:
+            continue
+        rest = match.group(2)
+        group = re.search(r"\(([^)]*\bC\d+[^)]*)\)", rest)
+        cited_in = group.group(1) if group else rest
+        cited = set()
+        for first, last in re.findall(r"\bC(\d+)\s*(?:-|–|\.\.)\s*C(\d+)\b", cited_in):
+            cited.update(code(n) for n in range(int(first), min(int(last), int(first) + 200) + 1))
+        cited.update(code(n) for n in re.findall(r"\bC(\d+)\b", cited_in))
+        for name in sorted(cited - set(criteria)):
+            doc.add(number, f"Task T{int(match.group(1)):02d} cites {name}, which does not exist.",
+                    "Cite an existing criterion.")
+        covered |= cited
+    for name, number in criteria.items():
+        if name not in covered:
+            doc.add(number, f"{name} has no task.", "Cite it in a task: '- T01 (" + name + "): ...'.")
+    return doc, criteria
+
+
+def cited_file(proof):
+    """The file a proof line starts with, if it cites one."""
+    span = re.match(r"^`([^`]+)`(.*)$", proof)
+    if span:
+        token, rest = span.group(1), span.group(2)
+    else:
+        parts = proof.split(None, 1)
+        token, rest = parts[0], " " + parts[1] if len(parts) > 1 else ""
+    if " " in token or "://" in token:
+        return None
+    ends_like_name = token.endswith((",", ";"))
+    token = token.rstrip(",;")
+    named = "::" in token
+    token = re.sub(r"(:\d+)+$", "", token.split("::")[0]).rstrip(":")
+    if not re.search(r"\.[A-Za-z][A-Za-z0-9]{0,7}$", token):
+        return None
+    if "/" in token or named or ends_like_name or not rest.strip() or re.match(r"^\s*(-|—|–|::)", rest):
+        return token
+    return None
+
+
+def parse_proofs(root, path, criteria):
+    doc = Doc(root, path, "proofs")
+    proofs, pending = {}, []
+    for number, line in enumerate(doc.lines, 1):
+        match = re.match(r"^\s*[-*]\s+(?:\*\*)?C(\d+)(?:\*\*)?\s*(?::|—|–)?(?:\*\*)?\s*(.*)$", line, re.I)
+        if not match:
+            continue
+        name, proof = code(match.group(1)), match.group(2).strip()
+        if name in proofs:
+            doc.add(number, f"{name} appears twice.", "Keep one line per criterion.")
+        proofs[name] = proof
+        if not proof:
+            doc.add(number, f"{name} has no proof.", "Write the proof or 'PENDING, reason'.")
+        elif PENDING.match(proof):
+            pending.append(name)
+        else:
+            cited = cited_file(proof)
+            if cited:
+                target = root / cited.lstrip("/")
+                if not target.is_file() and Path(cited).is_absolute() and Path(cited).is_file():
+                    target = Path(cited)
+                resolved = target.resolve()
+                if not resolved.is_file() or root not in resolved.parents:
+                    doc.add(number, f"{name} cites '{cited}', which does not exist in the project.",
+                            "Fix the path, or drop it if the test was discarded.")
+        if name not in criteria:
+            doc.add(number, f"{name} is not a criterion of the spec.", "Remove the line or fix the code.")
+    for name in criteria:
+        if name not in proofs:
+            doc.add(1, f"{name} is missing from the proof record.", f"Add '- {name}: ...'.")
+    return doc, pending
+
+
+def backlog_items(doc):
+    items = []
+    for number, line in enumerate(doc.lines, 1):
+        match = re.match(r"^ {0,3}###\s+(.*?)\s*$", line)
+        if not match:
+            continue
+        parts = SEPARATOR.split(match.group(1), maxsplit=1)
+        if len(parts) < 2 or not parts[0].strip():
+            doc.add(number, "Item heading without an ID.", "Write '### <ID> — <title>'.")
+            continue
+        items.append({"id": parts[0].strip().strip("*`"), "title": parts[1].strip(), "line": number})
+    for number, line in doc.hidden:
+        match = re.match(r"^ {0,3}###\s+(\S+)\s+[—–-]\s+", line)
+        if match:
+            doc.add(number, f"Item '{match.group(1)}' is hidden inside a code block or comment.",
+                    "Close the block before this heading.")
+    return items
+
+
+def check_backlog(root, path):
+    doc = Doc(root, path, "backlog")
+    backlog_items(doc)
+    if not doc.section("Items"):
+        doc.add(1, "Missing section '## Items'.", "Add it with that exact heading.")
+    return doc.problems
+
+
+# ---------------------------------------------------------------- git
+
+def git(root, *args):
+    try:
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        raise Fail("git is not installed.", "Install git, or set 'git: user' in .es/project.md.")
+
+
+def local_branches(root):
+    result = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+    return result.stdout.split() if result.returncode == 0 else []
+
+
+def in_ref(root, ref, path):
+    return git(root, "cat-file", "-e", f"{ref}:./{path}").returncode == 0
+
+
+def make_branch(root, item_id):
+    _, values = settings(root)
+    owner = setting(values, "git").lower()
+    if owner == "user":
+        return {"branch": None, "action": "none", "message": "Git belongs to the user; nothing was done."}
+    if owner != "agent":
+        raise Fail("Setting 'git' must be agent or user.", "Fix it in .es/project.md.")
+    name = f"es/{folder_name(item_id)}"
+    start = None
+    if name in local_branches(root):
+        action, args = "switched", ("switch", "--no-guess", name)
+        message = f"Switched to {name}."
+    else:
+        base = setting(values, "base-branch")
+        project = ".es/project.md"
+        if base and not base.startswith("-") and base in local_branches(root) and in_ref(root, base, project):
+            start, message = base, f"Created {name} from {base}."
+        elif in_ref(root, "HEAD", project):
+            current = git(root, "branch", "--show-current").stdout.strip() or "HEAD"
+            start = current
+            message = (f"Created {name} from the current branch ({current}): "
+                       f"the base branch '{base}' does not have {project}.")
+        else:
+            raise Fail(f"Neither '{base}' nor the current branch has {project} committed.",
+                       "Commit .es/project.md and run this again.")
+        head = "HEAD" if start == "HEAD" else f"refs/heads/{start}"
+        action, args = "created", ("switch", "--no-track", "-c", name, head)
+    result = git(root, *args)
+    if result.returncode != 0:
+        raise Fail("git refused: " + result.stderr.strip(), "Nothing was changed. Tell the user.")
+    return {"branch": name, "action": action, "from": start, "message": message}
+
+
+# ---------------------------------------------------------------- IDs and backlog
+
+def used_ids(root):
+    ids = set()
+
+    def headings(text):
+        for match in re.finditer(r"(?m)^\s*#{1,6}\s*(.+)$", text):
+            ids.add(SEPARATOR.split(match.group(1).strip(), maxsplit=1)[0].strip("*` "))
+
+    for path in (root / ".es").glob("backlog/*.md"):
+        headings(inside(root, path).read_bytes().decode("utf-8", "replace"))
+    for path in (root / ".es").glob("specs/*"):
+        ids.add(path.name)
+    if git_is_agents(root):
+        for branch in local_branches(root):
+            listed = git(root, "ls-tree", "-r", "--name-only", f"refs/heads/{branch}", "--", ".es")
+            for name in listed.stdout.splitlines():
+                parts = name.split("/")
+                if len(parts) > 2 and parts[1] == "specs":
+                    ids.add(parts[2])
+                elif len(parts) == 3 and parts[1] == "backlog":
+                    headings(git(root, "show", f"refs/heads/{branch}:./{name}").stdout)
+    return ids
+
+
+def next_id(root, front):
+    prefix = re.sub(r"[^A-Za-z0-9]", "", plain(front))[:3].upper()
+    if not prefix:
+        raise Fail(f"'{front}' has no letters or digits.", "Give the front a name.")
+    numbers = [int(m.group(1)) for i in used_ids(root)
+               if (m := re.fullmatch(rf"{prefix}-(\d+)", i, re.I))]
+    return f"{prefix}-{max(numbers, default=0) + 1:03d}"
+
+
+def item_status(root, item_id):
+    folder = spec_dir(root, item_id)
+    spec, proofs = folder / "spec.md", folder / "proofs.md"
+    ref = None
+    if not spec.is_file() and git_is_agents(root):
+        branch = f"es/{folder.name}"
+        if branch in local_branches(root) and in_ref(root, branch, rel(root, spec)):
+            ref = branch
+    if not spec.is_file() and not ref:
+        return {"status": "no-spec", "pending": []}
+
+    def text_of(path):
+        if not ref:
+            return read(root, path) if path.is_file() else None
+        shown = git(root, "show", f"refs/heads/{ref}:./{rel(root, path)}")
+        return shown.stdout if shown.returncode == 0 else None
+
+    record = text_of(proofs)
+    result = {"status": "spec", "pending": [], "branch": ref}
+    if record is None:
+        return result
+    criteria = set()
+    for line in scan(text_of(spec), "spec")[0]:
+        match = re.match(r"^(?:[-*+]|\d+[.)])\s+(?:\*\*)?C(\d+)", line, re.I)
+        if match:
+            criteria.add(code(match.group(1)))
+    proven = set()
+    for line in scan(record, "proofs")[0]:
+        match = re.match(r"^\s*[-*]\s+(?:\*\*)?C(\d+)(?:\*\*)?\s*(?::|—|–)?(?:\*\*)?\s*(.+)$", line, re.I)
+        if match and not PENDING.match(match.group(2)):
+            proven.add(code(match.group(1)))
+    result["pending"] = sorted(criteria - proven)
+    result["status"] = "pending" if result["pending"] or not criteria else "proven"
+    return result
+
+
+def backlog(root, front):
+    paths = sorted((root / ".es" / "backlog").glob("*.md"))
+    if front:
+        paths = [p for p in paths if p.stem == slug(front)]
+        if not paths:
+            raise Fail(f"No backlog front '{front}'.", f"Create it with: new backlog \"{front}\".")
+    items, problems = [], []
+    for path in paths:
+        try:
+            doc = Doc(root, path, "backlog")
+            for item in backlog_items(doc):
+                entry = {"front": path.stem, "id": item["id"], "title": item["title"]}
+                try:
+                    entry.update(item_status(root, item["id"]))
+                except Fail as fail:
+                    entry.update({"status": "unreadable", "pending": []})
+                    problems.append(fail.item)
+                items.append(entry)
+            problems.extend(doc.problems)
+        except Fail as fail:
+            problems.append(fail.item)
+    lines = []
+    for item in items:
+        note = f" ({', '.join(item['pending'])})" if item["pending"] else ""
+        if item.get("branch"):
+            note += f" on {item['branch']}"
+        lines.append(f"{item['front']}  {item['id']}  {item['status']}{note}  {item['title']}")
+    lines += [render(p) for p in problems]
+    return {"items": items, "errors": problems}, "\n".join(lines) or "No backlog items."
+
+
+# ---------------------------------------------------------------- commands
+
+def topics(folder):
+    return sorted(p.stem for p in (TEXTS / folder).glob("*.md") if p.stem != "base")
+
+
+def context(command, names):
+    own = [] if command == "help" else topics(command)
+    extra = topics("help")
+    valid = []
+    if own:
+        valid.append(f"{command}: {', '.join(own)}")
+    if extra:
+        valid.append(f"topics: {', '.join(extra)}")
+    unknown = [n for n in names if n not in own and n not in extra]
+    missing = command != "help" and not any(n in own for n in names)
+    if not names or unknown or missing:
+        if command != "help" and not own:
+            head = f"This skill does not carry '{command}'. Use the es-{command} skill."
+        else:
+            head = f"Unknown: {', '.join(unknown)}." if unknown else "Say what you need."
+        raise Fail("\n".join([head, *valid, DOUBT_ORDER]))
+    files = [] if command == "help" else [TEXTS / command / "base.md"]
+    for name in dict.fromkeys(names):
+        files.append(TEXTS / (command if name in own else "help") / f"{name}.md")
+    text = "\n\n".join(f.read_text(encoding="utf-8").strip() for f in files)
+    if command == "spec":
+        text += f"\n\nProof types: {', '.join(proof_types())}."
+    return text
+
+
+def new(root, args, options):
+    kind, rest = (args[0], args[1:]) if args else ("", [])
+    if kind == "project" and not rest:
+        text = template("project").replace("<project name>", root.name)
+        return {"file": create(root, root / ".es" / "project.md", text)}
+    if kind == "spec" and not rest:
+        item_id = options.get("id") or next_id(root, options.get("front") or "spc")
+        item_id = item_id.strip()
+        if "\n" in item_id:
+            raise Fail("The ID has a line break.", "Give the ID on one line.")
+        text = template("spec").replace("<ID>", item_id)
+        if options.get("title"):
+            text = text.replace("<title>", " ".join(options["title"].split()))
+        return {"id": item_id, "file": create(root, spec_dir(root, item_id) / "spec.md", text)}
+    if kind == "proofs" and len(rest) == 1:
+        folder = spec_dir(root, rest[0])
+        doc, criteria = parse_spec(root, folder / "spec.md")
+        if not criteria:
+            raise Fail("The spec has no criteria with a code.", "Fix the spec first.", doc.name)
+        lines = "".join(f"- {name}: PENDING\n" for name in criteria)
+        text = template("proofs").replace("<ID>", rest[0]) + lines
+        return {"id": rest[0], "file": create(root, folder / "proofs.md", text), "criteria": list(criteria)}
+    if kind == "backlog" and len(rest) == 1:
+        path = root / ".es" / "backlog" / f"{slug(rest[0])}.md"
+        text = template("backlog").replace("<front>", " ".join(rest[0].split()))
+        return {"file": create(root, path, text)}
+    raise Fail("Use: new project | spec | proofs <ID> | backlog <front>.")
+
+
+def check(root, target):
+    path = Path(target)
+    path = path if path.is_absolute() else root / path
+    pending, files, notes = [], [], []
+    if path.is_file():
+        inside(root, path)
+        if path.name == "project.md":
+            problems = check_project(root)
+        elif path.name == "spec.md":
+            problems = parse_spec(root, path)[0].problems
+        elif path.name == "proofs.md":
+            doc, criteria = parse_spec(root, path.parent / "spec.md")
+            record, pending = parse_proofs(root, path, criteria)
+            problems = record.problems
+        elif path.parent.name == "backlog":
+            problems = check_backlog(root, path)
+        else:
+            raise Fail("Not an easy-spec file.", "Check project.md, spec.md, proofs.md or a backlog front.")
+        files = [rel(root, path)]
+    else:
+        folder = spec_dir(root, target)
+        doc, criteria = parse_spec(root, folder / "spec.md")
+        problems, files = list(doc.problems), [doc.name]
+        if (folder / "proofs.md").is_file():
+            record, pending = parse_proofs(root, folder / "proofs.md", criteria)
+            problems += record.problems
+            files.append(record.name)
+        else:
+            pending = list(criteria)
+            notes.append("No proof record yet.")
+    lines = [render(p) for p in problems] + notes
+    if pending:
+        lines.append(f"PENDING: {', '.join(pending)}")
+    if not problems:
+        lines.insert(0, f"Structure OK: {', '.join(files)}")
+    data = {"files": files, "errors": problems, "pending": pending}
+    return data, "\n".join(lines)
+
+
+def run(argv):
+    args, options, as_json = [], {}, False
+    rest = iter(argv)
+    for arg in rest:
+        if arg == "--json":
+            as_json = True
+        elif arg.startswith("--") and arg[2:].split("=")[0] in ("root", "id", "front", "title"):
+            key, sep, value = arg[2:].partition("=")
+            options[key] = value if sep else next(rest, "")
+        else:
+            args.append(arg)
+    if not args or args[0] in ("-h", "--help"):
+        print(USAGE)
+        return 0 if args else 2
+    command, params = args[0], args[1:]
+    try:
+        if command in ("spec", "code", "help"):
+            print(context(command, params))
+            return 0
+        root = find_root(options.get("root"))
+        if command == "new":
+            data = new(root, params, options)
+            text = f"Created {data['file']}" + (f" ({data['id']})" if "id" in data else "")
+        elif command == "id" and len(params) == 1:
+            data = {"id": next_id(root, params[0])}
+            text = data["id"]
+        elif command == "check" and len(params) == 1:
+            data, text = check(root, params[0])
+        elif command == "branch" and len(params) == 1:
+            data = make_branch(root, params[0])
+            text = data["message"]
+        elif command == "backlog" and len(params) <= 1:
+            data, text = backlog(root, params[0] if params else None)
+        else:
+            raise Fail(f"Unknown command or wrong arguments.\n{USAGE}")
+    except (Fail, OSError) as error:
+        item = error.item if isinstance(error, Fail) else {"message": str(error), "fix": ""}
+        if as_json:
+            print(json.dumps({"ok": False, "errors": [item]}, ensure_ascii=False))
+        else:
+            print(render(item), file=sys.stderr)
+        return 2 if command in ("spec", "code", "help") else 1
+    ok = not data.get("errors")
+    print(json.dumps({"ok": ok, **data}, ensure_ascii=False) if as_json else text)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(run(sys.argv[1:]))
