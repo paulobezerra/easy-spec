@@ -5,7 +5,7 @@
 2. `es.py branch <ID> --type <type> --title "<short title>"`, with the main type of the request (it does nothing when git belongs to the user).
 3. `es.py new spec --id <ID> --title "<title>"`, then fill the file. Keep the headings in English; write the content in the user's language.
 4. `es.py check <ID>` and fix what it reports.
-5. If `git: agent`, commit the spec. Tell the user the next command: es-code <ID>. Do not ask for approval.
+5. If `git: agent`, `es.py commit --type docs --id <ID> --message "add spec" <spec file>`. Tell the user the next command: es-code <ID>. Do not ask for approval.
 
 ## The spec holds only
 ID, title, objective, context, acceptance criteria, tasks and waves. No code design.

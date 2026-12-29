@@ -28,8 +28,9 @@ USAGE = """usage: es.py <command> [--json] [--root DIR]
   check <ID | file>              structure only
   branch <ID>                    switch to the branch of this spec
   branch <ID> --type TYPE --title TITLE    create it (es-spec only)
+  commit --type TYPE [--id ID] --message TEXT <file>...
   backlog [front]                where each item stands
---json works on new, id, check, branch and backlog."""
+--json works on new, id, check, branch, commit and backlog."""
 
 DOUBT_ORDER = (
     "Never guess. To settle a doubt: 1) this tool; 2) the project's files, code and "
@@ -49,7 +50,8 @@ PENDING = re.compile(r"^\W*(PENDING|PENDENTE)\b", re.I)
 # Conventional Branch prefixes (refactor/ is a common extension); any other spec type is a feature.
 BRANCH_PREFIX = {"new": "feature", "improvement": "feature", "general": "feature",
                  "bug": "bugfix", "no-code": "chore", "refactor": "refactor"}
-
+# Conventional Commits types, as in @commitlint/config-conventional.
+COMMIT_TYPES = ("feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert")
 
 
 class Fail(Exception):
@@ -569,6 +571,39 @@ def make_branch(root, item_id, kind=None, title=None):
     return {"branch": name, "action": "created", "from": start, "message": message}
 
 
+def make_commit(root, kind, item_id, message, files):
+    if git_owner(root) == "user":
+        return {"commit": None, "action": "none", "message": "Git belongs to the user; nothing was committed."}
+    message = (message or "").strip()
+    if kind not in COMMIT_TYPES:
+        raise Fail(f"--type must be one of: {', '.join(COMMIT_TYPES)}.", "Use a Conventional Commits type.")
+    if not message or "\n" in message:
+        raise Fail("--message must be one line of text.", "Say what changed.")
+    if not files:
+        raise Fail("No files to commit.", "Name each file you created, changed or deleted.")
+    wanted, skipped = [], []
+    for name in files:
+        path = Path(name) if Path(name).is_absolute() else root / name
+        inside(root, path)
+        if path.is_dir():
+            raise Fail(f"'{name}' is a folder.", "Name files, so that nothing else is committed.")
+        relative = rel(root, path)
+        known = path.exists() or git(root, "--literal-pathspecs", "ls-files", "--error-unmatch",
+                                     "--", relative).returncode == 0
+        (wanted if known else skipped).append(relative)
+    if not wanted:
+        raise Fail("None of these files exists or is tracked.", "Check the paths.")
+    scope = f"({item_id.strip()})" if item_id else ""
+    subject = f"{kind}{scope}: {message}"
+    for args in (("add", "-A", "--", *wanted), ("commit", "-m", subject, "--", *wanted)):
+        result = git(root, "--literal-pathspecs", *args)
+        if result.returncode != 0:
+            raise Fail("git refused: " + refused(result), "Nothing was committed. Tell the user; never skip hooks.")
+    sha = git(root, "rev-parse", "--short", "HEAD").stdout.strip()
+    note = f" Ignored, never committed: {', '.join(skipped)}." if skipped else ""
+    return {"commit": sha, "action": "committed", "files": wanted, "message": f"{sha} {subject}{note}"}
+
+
 # ---------------------------------------------------------------- IDs and backlog
 
 def used_ids(root):
@@ -785,7 +820,7 @@ def run(argv):
     for arg in rest:
         if arg == "--json":
             as_json = True
-        elif arg.startswith("--") and arg[2:].split("=")[0] in ("root", "id", "front", "title", "type"):
+        elif arg.startswith("--") and arg[2:].split("=")[0] in ("root", "id", "front", "title", "type", "message"):
             key, sep, value = arg[2:].partition("=")
             options[key] = value if sep else next(rest, "")
         else:
@@ -809,6 +844,9 @@ def run(argv):
             data, text = check(root, params[0])
         elif command == "branch" and len(params) == 1:
             data = make_branch(root, params[0], options.get("type"), options.get("title"))
+            text = data["message"]
+        elif command == "commit":
+            data = make_commit(root, options.get("type"), options.get("id"), options.get("message"), params)
             text = data["message"]
         elif command == "backlog" and len(params) <= 1:
             data, text = backlog(root, params[0] if params else None)

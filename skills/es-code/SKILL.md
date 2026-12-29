@@ -14,4 +14,4 @@ Tool: `python3 <this skill's folder>/scripts/es.py`, run from the project root.
    - proofs: the types in the spec's criteria (`unit`, `integration`, `api`, `ui`, `migration`, `prompt-eval`, `command`, `general`)
    - `characterization` for refactoring, `git` when `git: agent`, `subagents` when a wave has parallel tasks
 
-Ask for more only if something is missing: `es.py help <topic>`. `new`, `check`, `branch` and `backlog` accept `--json`.
+Ask for more only if something is missing: `es.py help <topic>`. `new`, `check`, `branch`, `commit` and `backlog` accept `--json`.

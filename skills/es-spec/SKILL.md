@@ -12,4 +12,4 @@ Tool: `python3 <this skill's folder>/scripts/es.py`, run from the project root.
 3. Ask for everything in one call, adding `git` when `git: agent`, and follow what it returns:
    `es.py spec <type>... [git]`
 
-Ask for more only if something is missing: `es.py help <topic>`. `new`, `id`, `check`, `branch` and `backlog` accept `--json`.
+Ask for more only if something is missing: `es.py help <topic>`. `new`, `id`, `check`, `branch`, `commit` and `backlog` accept `--json`.

@@ -403,12 +403,65 @@ class Git(Base):
         self.repo(owner="user")
         self.write("new.txt", "x")
         head = self.git("rev-parse", "HEAD")
-        for args in (("branch", "A-1"), ("branch", "A-1", "--type", "new", "--title", "t")):
+        for args in (("branch", "A-1"), ("branch", "A-1", "--type", "new", "--title", "t"),
+                     ("commit", "--type", "feat", "--message", "m", "new.txt")):
             code, data = self.js(*args)
             self.assertEqual((code, data["action"]), (0, "none"), args)
             self.assertIn("Git belongs to the user", data["message"])
         self.assertEqual(self.git("branch", "--format=%(refname:short)"), "main")
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
+
+    def commit(self, *files, kind="feat", item_id="FUN-001", message="expire links after 30 days"):
+        ident = ["--id", item_id] if item_id else []
+        return self.js("commit", "--type", kind, *ident, "--message", message, *files)
+
+    def committed(self):
+        return sorted(self.git("show", "--name-only", "--format=", "HEAD").split())
+
+    def test_commit_message_follows_conventional_commits(self):
+        self.repo()
+        self.write("a.txt", "a")
+        self.assertEqual(self.commit("a.txt")[0], 0)
+        self.assertEqual(self.git("log", "-1", "--format=%s"), "feat(FUN-001): expire links after 30 days")
+        self.write("b.txt", "b")
+        self.commit("b.txt", kind="chore", item_id=None, message="set up easy-spec")
+        self.assertEqual(self.git("log", "-1", "--format=%s"), "chore: set up easy-spec")
+        self.assertEqual(self.commit("b.txt", kind="feature")[0], 1)
+
+    def test_commit_takes_only_the_named_files(self):
+        self.repo()
+        self.write("gone.txt", "g")
+        self.git("add", "gone.txt")
+        self.git("commit", "-qm", "g")
+        (self.root / "gone.txt").unlink()
+        self.write("staged.txt", "user staged")
+        self.git("add", "staged.txt")
+        self.write("app.txt", "user edit\n")
+        self.write("mine.txt", "m")
+        code, data = self.commit("mine.txt", "gone.txt", "never-existed.txt")
+        self.assertEqual(code, 0, data)
+        self.assertEqual(self.committed(), ["gone.txt", "mine.txt"])
+        self.assertIn("never-existed.txt", data["message"])
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "staged.txt")
+        self.assertIn("app.txt", self.git("diff", "--name-only"))
+        self.assertEqual(self.commit(".")[0], 1)
+
+    def test_commit_stops_on_a_hook_and_never_skips_it(self):
+        self.repo()
+        hook = self.write(".git/hooks/pre-commit", "#!/bin/sh\necho 'lint failed' >&2\nexit 1\n")
+        hook.chmod(0o755)
+        head = self.git("rev-parse", "HEAD")
+        self.write("a.txt", "a")
+        code, data = self.commit("a.txt")
+        self.assertEqual(code, 1)
+        self.assertIn("lint failed", self.messages(data))
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+
+    def test_first_commit_of_a_repository(self):
+        self.git("init", "-q", "-b", "main")
+        self.identify()
+        self.write(".es/project.md", PROJECT.format(git="agent"))
+        self.assertEqual(self.commit(".es/project.md", kind="chore", item_id=None)[0], 0)
 
     def test_ids_and_status_see_specs_on_other_branches(self):
         self.repo()

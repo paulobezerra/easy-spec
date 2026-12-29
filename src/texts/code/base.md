@@ -31,4 +31,4 @@ Start the line with the file path only when the proof is a file.
 1. Clean up the tests (topic `cleanup`).
 2. Run all tests and the Checks of `.es/project.md`; if there is an application, start it and use it.
 3. `es.py check <ID>`. Say the delivery is complete only with no errors and nothing PENDING.
-4. If `git: agent`, commit the finished tasks whose tests pass. If `verify-on-commit: yes`, run es-verify first.
+4. If `git: agent`, commit the finished tasks whose tests pass, naming their files and `proofs.md`: `es.py commit --type <feat|fix|refactor|test|docs|chore> --id <ID> --message "<what changed>" <files>`. If `verify-on-commit: yes`, run es-verify first.
