@@ -937,6 +937,7 @@ class Verify(Base):
             self.spec(item_id)
         self.write("src/a.py", "x\n")
         path = self.root / "docs/links.md"
+        self.write("docs/guide.md", "# Guide\n")  # docs/ has a format of its own
         self.assertEqual(self.es("doc", "docs/links.md", "SPC-001").returncode, 0)
         self.assertEqual(path.read_text(encoding="utf-8"), "Specs: SPC-001\n")
         path.write_bytes(b"# Links\r\n\r\nSpecs: SPC-001\r\n\r\nSpecs are short.\r\n")
@@ -964,6 +965,7 @@ class Verify(Base):
         self.spec("SPC-001")
         self.write("a.py", "x\n")
         self.write("b.py", "x\n")
+        self.write("docs/guide.md", "# Guide\n")  # docs/ has a format of its own
         self.git("add", "-A")
         self.git("commit", "-qm", "start files")
         head = self.git("rev-parse", "HEAD")
@@ -1101,6 +1103,56 @@ class Verify(Base):
             path = self.write("docs/x.md", f"# X{end}{end}Specs: SPC-001")
             self.assertEqual(self.es("doc", "docs/x.md", "src/a.py").returncode, 0)
             self.assertEqual(path.read_bytes().decode().splitlines(), ["# X", "", "Specs: SPC-001", "Files: src/a.py"])
+
+    def test_doc_creates_the_model_unless_docs_has_its_own_format(self):
+        self.repo()
+        self.spec("SPC-001")
+        self.write("a.py", "x\n")
+        self.assertEqual(self.es("doc", "docs/links.md", "SPC-001", "a.py").returncode, 0)
+        text = (self.root / "docs/links.md").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# <Feature>\n\nSpecs: SPC-001\nFiles: a.py\n\n## Purpose\n<"), text)
+        self.assertEqual([line for line in text.splitlines() if line.startswith("## ")],
+                         ["## Purpose", "## Behavior", "## Limits"])
+        self.assertEqual(self.es("doc", "docs/links.txt", "a.py").returncode, 0)
+        self.assertEqual((self.root / "docs/links.txt").read_text(encoding="utf-8"), "Files: a.py\n")
+
+        for committed in (False, True):
+            with self.subTest(committed=committed):
+                self.setUp()
+                self.repo()
+                self.write("a.py", "x\n")
+                self.write("docs/guide.md", "# Guide\n\n## Overview\nText.\n")
+                if committed:
+                    self.commit("docs: guide")
+                self.assertEqual(self.es("doc", "docs/links.md", "a.py").returncode, 0)
+                self.assertEqual((self.root / "docs/links.md").read_text(encoding="utf-8"), "Files: a.py\n")
+                self.assertEqual(self.es("check", "docs/links.md").returncode, 0)
+                self.assertEqual(self.js("commit", "--type", "docs", "--message", "m", "docs/links.md")[0], 0)
+
+    def test_check_and_commit_validate_purpose_and_behavior(self):
+        self.repo()
+        self.write("a.py", "x\n")
+        head = self.git("rev-parse", "HEAD")
+        top = "# Links\n\nFiles: a.py\n\n"
+        bad = (("## Behavior\nb\n", 1), ("## Purpose\np\n", 1), ("## Objetivo\np\n\n## Behavior\nb\n", 1),
+               ("## Purpose\n\n## Behavior\nb\n", 5), ("## Behavior\nb\n\n## Purpose\np\n", 5),
+               ("## Purpose\n<what it does and for whom, in a few lines>\n\n## Behavior\nb\n", 6))
+        for body, line in bad:
+            self.write("docs/links.md", top + body)
+            code, data = self.js("check", "docs/links.md")
+            self.assertEqual((code, [(e["file"], e["line"]) for e in data["errors"]]),
+                             (1, [("docs/links.md", line)]), (body, data))
+            self.assertTrue(data["errors"][0]["fix"])
+            code, data = self.js("commit", "--type", "docs", "--message", "m", "docs/links.md")
+            self.assertEqual((code, data["commit"]), (1, None), body)
+            self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.write("docs/notes.md", "# Notes\n\nNo lines, so not one of es-verify.\n")
+        self.assertEqual(self.es("check", "docs/notes.md").returncode, 0)
+        self.write("docs/links.md", top + "## Purpose\np\n\n## Behavior\n### Sorting\nb with `<Feature>`\n")
+        self.assertEqual(self.es("check", "docs/links.md").returncode, 0)
+        self.assertEqual(self.js("commit", "--type", "docs", "--message", "m", "docs/links.md", "docs/notes.md")[0], 0)
+        self.write("docs/more.md", "# More\n\nFiles: a.py\n\nText.\n")  # a model document is committed
+        self.assertEqual(self.es("check", "docs/more.md").returncode, 1)
 
     def test_empty_proof_is_no_proof(self):
         self.repo()

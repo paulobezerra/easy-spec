@@ -1,61 +1,53 @@
 # es-verify
 
 Specs: EAS-002
-Files: skills/es-verify/SKILL.md, skills/es-init/scripts/es.py, skills/es-init/texts/verify/base.md, tests/test_es.py
+Files: skills/es-verify/SKILL.md, skills/es-init/scripts/es.py, skills/es-init/texts/verify/base.md, tests/test_es.py, skills/es-init/templates/document.md
 
-`es-verify` compares what was built with the documents in `docs/` and the easy-spec specs, reports the problems and documents the current behavior of what has no document. It is run by the user. It only reads and compares: it does not edit code or tests, does not run the project and gives no style opinion. A problem is fixed with `es-code <ID>`.
+## Purpose
 
-The skill is only a `SKILL.md`. The mechanical work is in the tool in `es-init`; the rules the agent follows are in `texts/verify/base.md`, printed by `verify`.
+For whoever wants to check what was built: the user runs `es-verify`, which compares the code with `docs/` and the easy-spec specs, reports the problems and documents what has no document.
 
-## Scope
+## Behavior
+
+The tool in `es-init` does the mechanical work. The agent judges, following `texts/verify/base.md`, which `verify` prints.
+
+### Scope
 
 | Call | What is verified |
 |---|---|
-| `verify <ID>` | Only that spec, on any branch. With `GIT=agent` the tool switches to its branch, as `start` does |
-| `verify` on a branch other than the base | What the branch changed relative to the base, committed, uncommitted and untracked, and the specs whose folder is among those changes |
-| `verify` on the base branch, or with no commits to compare | The whole project: every spec and every document with a `Specs:` or `Files:` line |
+| `verify <ID>` | Only that spec, on its branch with `GIT=agent` |
+| `verify` outside the base branch | What the branch changed, uncommitted work included, and the specs whose folder changed |
+| `verify` on the base branch, or with no commits | The whole project |
 
-## What `verify` prints
+### What the tool gives
 
-- The scope and the config values.
-- The specs from newest to oldest, by the commit that added `spec.md`; one not committed yet is the newest. Each is marked documented or not.
-- Each criterion beside its proof, with the file and line of the cited test. With `VERIFY_DOCS=yes`, a documented spec has no criteria listed: its documents are compared instead.
-- The files each spec changed: those of the commits whose subject carries its whole ID, plus the uncommitted ones when the current branch is the spec's. Files under `.es/` and `docs/` are left out. With none, the tool says to search the code.
-- With `VERIFY_DOCS=yes`, the documents to compare, by path and title, and the possibly stale ones: documents outside the scope that list a changed file.
-- On the base branch, without an ID and with `VERIFY_DOCS=yes`, the files git tracks that no document covers, except those under `.es/` and `docs/`. Without git there is no list.
-- The problems it found, each with file, line and fix. With any, it exits 1 and the rest of the output is complete.
+- The specs, newest first, each marked documented or not.
+- Each criterion beside its proof and the cited test. A documented spec has none when `VERIFY_DOCS=yes`.
+- The files each spec changed, taken from the commits that carry its ID and, on its branch, the uncommitted ones.
+- The documents to compare, and the possibly stale ones: out of scope but listing a changed file.
+- For the whole project with `VERIFY_DOCS=yes`, the tracked files no document covers.
+- Problems, with file, line and fix: a missing, `PENDING` or wrongly formed proof, a cited test that does not exist, structure errors and bad `Specs:` or `Files:` lines. Any of them makes it exit 1.
 
-## Problems the tool finds
+### Judgment
 
-- A missing proof record, a missing or `PENDING` proof, and the other structure errors of `spec.md` and `proofs.md`.
-- A proof whose form does not match the criterion's type: `unit`, `integration`, `api`, `ui` and `migration` start with a file of the project, `prompt-eval` with a file or folder, `command` with the word `command`; `general` takes any form.
-- A cited test name that is not in its file. A name is found as written or, without spaces, by its last part (`Class.test`, `file::test`).
-- With `VERIFY_DOCS=yes`, a repeated `Specs:` or `Files:` line, an empty or repeated entry, and a listed file that does not exist.
-
-## What the agent compares
-
-- `VERIFY_DOCS=yes`: `docs/` outranks the specs. A difference that a newer spec in scope explains updates the document; one that no spec explains is a problem and the document does not change.
-- `VERIFY_DOCS=no`: only the specs in scope are used and nothing is written.
+- `VERIFY_DOCS=yes`: `docs/` outranks the specs. A difference that a newer spec explains updates the document; an unexplained one is a problem and the document does not change.
+- `VERIFY_DOCS=no`: only the specs are used and nothing is written.
 - Specs with no document that diverge: the newest wins.
-- A problem is reported only with file, line and failing case. Behavior nobody asked for is mentioned apart, only for features that have a spec or a document in scope.
+- A problem needs file, line and failing case, and is fixed with `es-code <ID>`. Behavior nobody asked for is mentioned apart.
 
-## Documents
+### Documents
 
-With `VERIFY_DOCS=yes` there is one file per feature in `docs/`. A feature with an open problem is not written or updated; the others are. On the whole project, features that never had a spec are documented from the code.
+With `VERIFY_DOCS=yes` there is one file per feature in `docs/`. A feature with an open problem is not written or updated.
 
-A document has up to two lines: `Specs:`, the IDs it covers, and `Files:`, the files it covers, relative to the project root. Only the tool creates and adds to them:
+`doc <file under docs/> [ID or file]...` creates or extends the `Specs:` and `Files:` lines and takes out files that no longer exist. A new ID needs a spec; a listed one stays valid after its spec is deleted.
 
-- `doc <file under docs/> [ID or file]...` creates the document or adds to its lines and takes out listed files that no longer exist. An ID is refused when it has no spec; an ID already listed stays valid after its spec is deleted.
-- `check <file under docs/>` validates the two lines.
+A new `.md` or `.mdx` also gets the model: Purpose, Behavior and Limits. `check` and `commit` validate the lines and, in a document that has one, that Purpose and Behavior are filled in and in that order.
 
-A document is a `.md`, `.mdx`, `.rst`, `.txt` or `.adoc` file under `docs/`.
+A project has its own format when `docs/` holds documents and none has both headings. Then only the lines are created and validated.
 
-## Commit
+Only the documents written are committed, as `docs: ...`. With `GIT=user` nothing in git changes.
 
-Only the documents written are committed, as `docs: ...`. `commit` refuses a document with a bad line or a missing listed file. It also refuses a `proofs.md` among the committed files that cites a test missing from its file; records of other specs stop nothing. After committing a `proofs.md`, the tool ends with `Next step: es-verify <ID>`.
+## Limits
 
-With `GIT=user` the calls work and touch nothing in git.
-
-## Configuration
-
-`.es/config.env` holds four keys, all required: `GIT`, `BASE_BRANCH`, `VERIFY_DOCS` and `ARTIFACT_LANGUAGE`. A file with any other key is refused.
+- It does not edit code or tests, run the project or give style opinions.
+- Without git there is no list of uncovered files.
