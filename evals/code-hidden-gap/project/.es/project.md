@@ -1,7 +1,7 @@
 # Project: links
 
 ## Settings
-- git: user
+- git: agent
 - base-branch: main
 - verify-on-commit: no
 - verify-docs: no

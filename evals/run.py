@@ -3,12 +3,16 @@
 
     python3 evals/run.py <scenario> --model <model> [--runs N]
 
-Each run keeps the project, the transcript and checks.txt. Judge the rest by reading,
-against "Pass" in the scenario's scenario.md.
+A scenario has prompt.txt, project/, scenario.md and checks.py. With branch.txt and
+branch/, those files are committed on that branch and main is left checked out.
+Each run keeps the project, the transcript, answer.md and checks.txt. Judge the rest
+by reading, against "Pass" in scenario.md.
 """
 
 import argparse
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,20 +21,82 @@ from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
 REPO = EVALS.parent
+READ_ONLY = {"status", "diff", "log", "show", "rev-parse", "ls-files", "ls-tree", "cat-file", "for-each-ref",
+             "blame", "merge-base", "describe", "shortlog", "grep", "symbolic-ref", "help", "--version"}
+GIT_CALL = re.compile(r"(?:^|[;&|(\n]|\$\()[ \t]*git((?:[ \t]+(?:-[Cc][ \t]+\S+|--?[\w-]+(?:=\S+)?))*)"
+                      r"[ \t]+([a-z][\w-]*)([^;&|\n)]*)")
 
 
 def git(folder, *args):
-    subprocess.run(["git", "-c", "user.name=eval", "-c", "user.email=eval@localhost", *args],
-                   cwd=folder, check=True, capture_output=True)
+    return subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, text=True).stdout
 
 
 def prepare(scenario, folder):
     shutil.copytree(scenario / "project", folder, dirs_exist_ok=True)
     for skill in (REPO / "skills").iterdir():
-        shutil.copytree(skill, folder / ".claude" / "skills" / skill.name)
+        shutil.copytree(skill, folder / ".claude" / "skills" / skill.name,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    (folder / ".gitignore").write_text("__pycache__/\n*.db\n")
     git(folder, "init", "-q", "-b", "main")
+    git(folder, "config", "user.name", "eval")
+    git(folder, "config", "user.email", "eval@localhost")
     git(folder, "add", "-A")
-    git(folder, "commit", "-qm", "start")
+    git(folder, "commit", "-qm", "chore: start")
+    if (scenario / "branch.txt").is_file():
+        git(folder, "switch", "-qc", (scenario / "branch.txt").read_text().strip())
+        shutil.copytree(scenario / "branch", folder, dirs_exist_ok=True)
+        git(folder, "add", "-A")
+        git(folder, "commit", "-qm", "docs(SPC-001): add spec")
+        git(folder, "switch", "-q", "main")
+
+
+def writes_git(subcommand, rest):
+    words = rest.split()
+    if subcommand in READ_ONLY:
+        return False
+    if subcommand == "branch":
+        return any(not w.startswith("-") or w in ("-d", "-D", "-m", "-M") for w in words if not w.startswith("2>"))
+    if subcommand in ("remote", "stash", "tag", "worktree"):
+        return not words or words[0] not in ("-v", "list", "-l", "show", "get-url")
+    if subcommand == "config":
+        return "--get" not in words and "--list" not in words
+    return True
+
+
+def read_transcript(text):
+    commands, result = [], {}
+    for line in text.splitlines():
+        if not line.startswith("{"):
+            continue
+        event = json.loads(line)
+        if event.get("type") == "result":
+            result = event
+        content = (event.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else []:
+            if block.get("type") == "tool_use" and block.get("name") == "Bash":
+                commands.append(block["input"].get("command", ""))
+    return commands, result
+
+
+def summary(commands, result):
+    calls = [m.strip().strip('"') for c in commands for m in re.findall(r"es\.py[\"']?\s+([^;&|\n]+)", c)]
+    outside = [f"git {sub}{rest}".strip() for c in commands for _, sub, rest in GIT_CALL.findall(c)
+               if writes_git(sub, rest)]
+    used = (result.get("modelUsage") or {}).values()
+    cached = sum(m.get("cacheReadInputTokens", 0) for m in used)
+    total = cached + sum(m.get("inputTokens", 0) + m.get("outputTokens", 0) +
+                         m.get("cacheCreationInputTokens", 0) for m in used)
+    return [f"turns {result.get('num_turns')}", f"seconds {round((result.get('duration_ms') or 0) / 1000)}",
+            f"tokens total {total}, new {total - cached}",
+            f"models {', '.join((result.get('modelUsage') or {}))}",
+            f"es.py calls {len(calls)}:", *[f"  {c}" for c in calls],
+            "git changed outside the tool: " + ("no" if not outside else "YES " + " | ".join(outside))]
+
+
+def environment():
+    """The child session must not inherit this one's Claude Code variables."""
+    return {k: v for k, v in os.environ.items()
+            if k == "CLAUDE_CONFIG_DIR" or not (k.startswith("CLAUDE") or k == "ANTHROPIC_MODEL")}
 
 
 def main():
@@ -46,24 +112,27 @@ def main():
         folder = out / f"run{number}" / "project"
         folder.mkdir(parents=True)
         prepare(scenario, folder)
-        done = subprocess.run(
-            ["claude", "-p", prompt, "--model", options.model, "--output-format", "stream-json", "--verbose",
-             "--setting-sources", "project", "--permission-mode", "acceptEdits",
-             "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"],
-            cwd=folder, capture_output=True, text=True, timeout=1200)
-        (folder.parent / "transcript.jsonl").write_text(done.stdout + done.stderr, encoding="utf-8")
-        final = {}
-        for line in done.stdout.splitlines():
-            if line.startswith("{") and '"type":"result"' in line:
-                final = json.loads(line)
-        checks = [f"exit {done.returncode}", f"turns {final.get('num_turns')}",
-                  f"ms {final.get('duration_ms')}", f"usage {json.dumps(final.get('usage'))}"]
-        if (scenario / "checks.py").is_file():
-            result = subprocess.run([sys.executable, str(scenario / "checks.py"), str(folder)],
-                                    capture_output=True, text=True, timeout=120)
-            checks.append(result.stdout + result.stderr)
+        try:
+            done = subprocess.run(
+                ["claude", "-p", prompt, "--model", options.model, "--output-format", "stream-json", "--verbose",
+                 "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "acceptEdits",
+                 "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"],
+                cwd=folder, capture_output=True, text=True, timeout=1200, stdin=subprocess.DEVNULL,
+                env=environment())
+            output, errors, code = done.stdout, done.stderr, done.returncode
+        except subprocess.TimeoutExpired as cut:
+            output, errors, code = (cut.stdout or b"").decode("utf-8", "replace"), "cut at 1200 s", "cut"
+        (folder.parent / "transcript.jsonl").write_text(output, encoding="utf-8")
+        commands, result = read_transcript(output)
+        checks = [f"exit {code} {errors.strip()[-500:]}", *summary(commands, result),
+                  "branch " + git(folder, "branch", "--show-current").strip(),
+                  "log:", git(folder, "log", "--all", "--format=  %s [%D]").rstrip(),
+                  "status:", git(folder, "status", "--porcelain").rstrip()]
+        (folder.parent / "answer.md").write_text(result.get("result") or "", encoding="utf-8")
+        checked = subprocess.run([sys.executable, "-B", str(scenario / "checks.py"), str(folder)],
+                                 capture_output=True, text=True, timeout=120)
+        checks += ["checks:", checked.stdout + checked.stderr]
         (folder.parent / "checks.txt").write_text("\n".join(checks) + "\n", encoding="utf-8")
-        (folder.parent / "answer.md").write_text(final.get("result") or "", encoding="utf-8")
         print(f"run {number}: {folder.parent}")
     print(f"model {options.model}, runs {options.runs}")
 
