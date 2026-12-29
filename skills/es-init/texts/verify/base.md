@@ -1,7 +1,7 @@
 # es-verify
 
 ## Static
-Read and compare. Never edit code or tests, never start the application or run tests or any command of the project, give no style opinion. You do not fix: the problems go to the question at the end.
+Read and compare. Never edit code or tests, never start the application or run tests or any command of the project, give no style opinion. You do not fix while verifying: the problems go to the question at the end.
 
 ## Values
 A measure, not a sieve. First, is it right?
@@ -61,6 +61,13 @@ Commit only the documents you wrote; if none, commit nothing:
 ## Problems
 A problem already in the backlog, in any front, is only cited by its ID: it is not asked about or written again.
 
-With other problems, once the documents are committed, ask one question for all of them, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code): send them to the backlog, open a fix spec now, or leave them as they are; the user may answer differently for some. Without that tool, one short numbered message. Then follow es-backlog or es-spec for the chosen ones, giving it each problem as described (file, line, case, expected behavior), so that the user copies nothing.
+With other problems, once the documents are committed, ask about them with your tool for questions with options, if you have one (AskUserQuestion in Claude Code); without that tool, one short numbered message. The options depend on where the problem is. The `Open delivery:` line of the output names the spec still being delivered (with `GIT=agent`, the current branch is its own; with `GIT=user`, es-verify was called with its ID). A problem is of that delivery when it is in what the spec asks or in what its work changed.
+
+- Problems of the open delivery: fix them in this delivery (recommended), send them to the backlog, or leave them as they are. Do not offer a new spec.
+- Any other problem: send it to the backlog, open a fix spec, or leave it as it is.
+
+One question for all the problems of each case; the user may answer differently for some. Then follow es-code, es-backlog or es-spec for the chosen ones, giving it each problem as described (file, line, case, expected behavior), so that the user copies nothing.
+
+To fix in this delivery, go on with es-code on that ID, on the same branch: create none. Start each fix with the test that fails, and update the proofs. Change the spec only if the problem shows that it was wrong or incomplete.
 
 Problems sent to the backlog always go to the front `fixes`, never to the front being worked on: IDs from `FIX-001` on, the name the same in every language. Create the front if it does not exist; add to it if it does.

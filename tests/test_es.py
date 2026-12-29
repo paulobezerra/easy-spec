@@ -937,6 +937,29 @@ class Verify(Base):
         self.assertEqual((code, data["uncovered"]), (0, None))
         self.assertIn("not a git repository", self.es("verify").stdout)
 
+    def open_delivery(self, *args):
+        _, data, out = self.verify(*args)
+        self.assertIn(f"\nOpen delivery: {', '.join(data['open']) or 'none'}.\n", out)
+        return data["open"]
+
+    def test_the_open_delivery_is_the_spec_of_the_current_branch(self):
+        self.repo()
+        self.spec("SPC-001")
+        self.commit("docs(SPC-001): on the base")
+        self.assertEqual((self.open_delivery(), self.open_delivery("SPC-001")), ([], []))
+        self.git("switch", "-qc", "feature/SPC-002-x")
+        self.spec("SPC-002")
+        self.commit("docs(SPC-002): add spec")
+        self.assertEqual((self.open_delivery(), self.open_delivery("SPC-002")), (["SPC-002"], ["SPC-002"]))
+        self.assertEqual(self.open_delivery("SPC-001"), [])  # no branch of its own: verified from here
+        self.git("switch", "-qc", "chore/tidy")
+        self.assertEqual(self.open_delivery(), [])
+
+    def test_with_git_in_the_users_hands_the_open_delivery_is_the_id_asked(self):
+        self.project()
+        self.spec("SPC-001")
+        self.assertEqual((self.open_delivery("SPC-001"), self.open_delivery()), (["SPC-001"], []))
+
     def test_documented_specs_from_newest_to_oldest(self):
         self.repo(VERIFY_DOCS="yes")
         for day, item_id in ((1, "SPC-002"), (2, "SPC-003"), (3, "SPC-001")):

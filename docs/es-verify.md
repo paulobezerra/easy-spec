@@ -24,6 +24,7 @@ With `GIT=user` only what is in the folder counts: no branch and no history is r
 
 ### What the tool gives
 
+- The open delivery: with `GIT=agent`, the spec whose branch is the current one; with `GIT=user`, the ID `verify` was called with; else `none`.
 - The specs, newest first (by folder name with `GIT=user`), each marked documented or not.
 - Each criterion beside its proof and the cited test. A documented spec has none when `VERIFY_DOCS=yes`.
 - With `GIT=agent`, the files each spec changed, taken from the commits that carry its ID and, on its branch, the uncommitted ones.
@@ -40,8 +41,17 @@ With `GIT=user` only what is in the folder counts: no branch and no history is r
 - A problem of behavior is reported only if someone would meet it in real use; a possible case nobody would live through is left out. Problems of proof and structure are always reported.
 - All problems are found before the answer and listed from the most serious, each with file, line and failing case. Behavior nobody asked for is mentioned apart.
 - A problem that an item of any backlog front already covers is only cited by that item's ID.
-- At the end, one question covers the other problems: send them to the backlog (`es-backlog`), open a fix spec (`es-spec`) or leave them. The answer may differ per problem, and the description is passed on by the agent.
+- At the end, the other problems are asked about, one question per case, with the options below. The answer may differ per problem, and the description is passed on by the agent.
 - In the backlog they go to the front `fixes` (`FIX-001` on), never to the front being worked on.
+
+### The question at the end
+
+| Where the problem is | Options |
+|---|---|
+| In the open delivery: what its spec asks or what its work changed | Fix it in this delivery (recommended), send it to the backlog (`es-backlog`) or leave it. No new spec is offered |
+| Anywhere else | Send it to the backlog (`es-backlog`), open a fix spec (`es-spec`) or leave it |
+
+Fixing in this delivery goes on with `es-code` on that ID, on the same branch, with the description of the problems; no branch is created. Each fix starts with the test that fails, and the proofs are updated. The spec changes only if the problem shows it was wrong or incomplete.
 
 ### Documents
 
@@ -59,5 +69,5 @@ Only the documents written are committed, as `docs: ...`. With `GIT=user` nothin
 
 ## Limits
 
-- It does not edit code or tests, run the project or give style opinions.
+- The verification does not edit code or tests, run the project or give style opinions: a fix chosen at the end is made by `es-code`.
 - Without git there is no list of uncovered files.

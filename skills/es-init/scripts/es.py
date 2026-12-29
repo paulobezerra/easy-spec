@@ -1414,7 +1414,14 @@ def verify(root, item_id):
     asked = whole and docs_on
     loose = uncovered(root, {f for d in docs for f in d["files"]}) if asked else None
 
-    head += [f"Scope: {scope}.", step_values(values)]
+    # the delivery still open: with git in the user's hands, the ID asked for; else the spec of the current branch
+    if agents:
+        ids = [entry["id"] for entry in report] if item_id else [spec_id(root, f, n) for f, n in specs.items()]
+        opened = sorted(i for i in ids if current and current in named_branches(root, i))
+    else:
+        opened = [entry["id"] for entry in report] if item_id else []
+
+    head += [f"Scope: {scope}.", f"Open delivery: {', '.join(opened) or 'none'}.", step_values(values)]
     if changed:
         head.append("Changed:\n" + "\n".join(f"  {p}" for p in changed))
     for entry in report:
@@ -1444,7 +1451,7 @@ def verify(root, item_id):
         head.append("--- problems found by the tool ---\n" + "\n".join(render(p) for p in problems))
     rules = (TEXTS / "verify" / "base.md").read_text(encoding="utf-8").strip()
     head.append("--- rules ---\n" + rules.replace("python3 es.py", f"python3 {sys.argv[0]}"))
-    data = {"scope": scope, "changed": changed, "specs": report, "documents": linked, "stale": stale,
+    data = {"scope": scope, "open": opened, "changed": changed, "specs": report, "documents": linked, "stale": stale,
             "uncovered": loose, "errors": problems}
     return data, "\n\n".join(head)
 

@@ -16,7 +16,7 @@ Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` 
    `python3 <folder>/scripts/es.py check docs/late-fees.md`
 4. Only if you wrote documents:
    `python3 <folder>/scripts/es.py commit --type docs --message "document late fees" docs/late-fees.md`
-5. Only with problems not yet in the backlog, after the commit: ask one question about all of them and follow es-backlog (front `fixes`) or es-spec with the answer, as the rules say.
+5. Only with problems not yet in the backlog, after the commit: ask about them and follow es-code, es-backlog (front `fixes`) or es-spec with the answer, as the rules say: the options depend on whether the delivery is still open.
 
 With `GIT=agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free; `checkout` and `restore` change it too, so to undo something, edit the file). With `GIT=user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`. A commit is final: never amend, reset or rebase it, even to add a missing signature.
 
