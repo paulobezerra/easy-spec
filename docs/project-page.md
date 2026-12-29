@@ -9,7 +9,9 @@ For whoever finds easy-spec: the README on GitHub and the public page say what i
 ## Behavior
 
 ### README and page
-`README.md` and `site/index.html` carry the same content, in English: what easy-spec is, one install command each for Claude Code, Codex and Antigravity, the flow, when to use one session or several, who handles Git and the four values. A change to one of them is made in the other too.
+`README.md` and `site/index.html` carry the same content, in English: what easy-spec is, that it works in any coding agent that reads skills and runs terminal commands, the single install command (see `es-init.md`), the flow, when to use one session or several, who handles Git and the four values. A change to one of them is made in the other too.
+
+No text presents a list of supported agents: the agents the benchmark measures (see `benchmarks.md`) are not a compatibility list.
 
 The page is a single self-contained file. The README links to it and to `LICENSE`; the page links to the repository.
 

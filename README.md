@@ -2,35 +2,27 @@
 
 Spec-driven development skills for coding agents: a short spec with testable acceptance criteria, then code with a proof recorded for each one.
 
+They work in any coding agent that reads skills (`SKILL.md`) and runs commands in a terminal.
+
 [Project page](https://paulobezerra.github.io/easy-spec/) · [MIT license](LICENSE)
 
 ## Install
 
-Run in your project's folder. You need Node.js (for `npx`), Python 3 and Git.
-
-Claude Code:
+Run in your project's folder, in a terminal. You need Node.js (for `npx`), Python 3 and Git.
 
 ```sh
-npx skills add paulobezerra/easy-spec --skill '*' --agent claude-code
+npx skills add paulobezerra/easy-spec --skill '*'
 ```
 
-Codex:
+The installer asks which agents, project or global, symlink or copy, and for a final confirmation, whose default can be No.
 
-```sh
-npx skills add paulobezerra/easy-spec --skill '*' --agent codex
-```
-
-Antigravity:
-
-```sh
-npx skills add paulobezerra/easy-spec --skill '*' --agent antigravity
-```
+To choose the agent directly, add `--agent <name>`, with a name from the [installer's list of agents](https://github.com/vercel-labs/skills/blob/main/docs/agents.md#supported-agents).
 
 Keep the whole set: the skills do not work one by one.
 
 ## Flow
 
-Call a skill with `/` in Claude Code and Antigravity (`/es-spec`), and with `$` in Codex (`$es-spec`).
+How you call a skill depends on the agent: in general `/es-spec`; in some, such as Codex, `$es-spec`.
 
 | Step | You call | You get |
 |---|---|---|

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>easy-spec: spec-driven development skills for coding agents</title>
-<meta name="description" content="Spec-driven development skills for Claude Code, Codex and Antigravity.">
+<meta name="description" content="Spec-driven development skills for any coding agent that reads skills and runs terminal commands.">
 <style>
 :root{--bg:#0b0d12;--panel:#141824;--line:#262d40;--fg:#e8ebf3;--mut:#9aa4bd;--acc:#7c9cff;--code:#0f1320}
 @media (prefers-color-scheme:light){:root{--bg:#f7f8fb;--panel:#fff;--line:#dde1ec;--fg:#151a29;--mut:#5a647d;--acc:#3b5bdb;--code:#eef1f8}}
@@ -43,22 +43,20 @@ footer{border-top:1px solid var(--line);margin-top:56px;padding:22px 0 40px;colo
 <main class="wrap">
 <h1>Spec-driven development skills for coding agents</h1>
 <p class="lead">A short spec with testable acceptance criteria, then code with a proof recorded for each one.</p>
+<p>They work in any coding agent that reads skills (<code>SKILL.md</code>) and runs commands in a terminal.</p>
 
 <section id="install">
 <h2>Install</h2>
-<p>Run in your project's folder. You need Node.js (for <code>npx</code>), Python 3 and Git.</p>
-<h3>Claude Code</h3>
-<pre><code>npx skills add paulobezerra/easy-spec --skill '*' --agent claude-code</code></pre>
-<h3>Codex</h3>
-<pre><code>npx skills add paulobezerra/easy-spec --skill '*' --agent codex</code></pre>
-<h3>Antigravity</h3>
-<pre><code>npx skills add paulobezerra/easy-spec --skill '*' --agent antigravity</code></pre>
+<p>Run in your project's folder, in a terminal. You need Node.js (for <code>npx</code>), Python 3 and Git.</p>
+<pre><code>npx skills add paulobezerra/easy-spec --skill '*'</code></pre>
+<p>The installer asks which agents, project or global, symlink or copy, and for a final confirmation, whose default can be No.</p>
+<p>To choose the agent directly, add <code>--agent &lt;name&gt;</code>, with a name from the <a href="https://github.com/vercel-labs/skills/blob/main/docs/agents.md#supported-agents">installer's list of agents</a>.</p>
 <p>Keep the whole set: the skills do not work one by one.</p>
 </section>
 
 <section id="flow">
 <h2>Flow</h2>
-<p>Call a skill with <code>/</code> in Claude Code and Antigravity (<code>/es-spec</code>), and with <code>$</code> in Codex (<code>$es-spec</code>).</p>
+<p>How you call a skill depends on the agent: in general <code>/es-spec</code>; in some, such as Codex, <code>$es-spec</code>.</p>
 <div class="scroll">
 <table>
 <tr><th>Step</th><th>You call</th><th>You get</th></tr>
