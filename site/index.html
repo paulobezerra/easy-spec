@@ -8,6 +8,8 @@
 <style>
 :root{color-scheme:dark light;--bg:#0b0d12;--panel:#141824;--panel2:#1a2030;--line:#262d40;--fg:#e8ebf3;--mut:#9aa4bd;--acc:#7c9cff;--acc2:#5eead4;--on-acc:#0b0d12;--code:#0f1320}
 @media (prefers-color-scheme:light){:root{--bg:#f7f8fb;--panel:#fff;--panel2:#f0f2f8;--line:#dde1ec;--fg:#151a29;--mut:#525c75;--acc:#3451c7;--acc2:#0f766e;--on-acc:#fff;--code:#eef1f8}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b0d12;--panel:#141824;--panel2:#1a2030;--line:#262d40;--fg:#e8ebf3;--mut:#9aa4bd;--acc:#7c9cff;--acc2:#5eead4;--on-acc:#0b0d12;--code:#0f1320}
+:root[data-theme=light]{color-scheme:light;--bg:#f7f8fb;--panel:#fff;--panel2:#f0f2f8;--line:#dde1ec;--fg:#151a29;--mut:#525c75;--acc:#3451c7;--acc2:#0f766e;--on-acc:#fff;--code:#eef1f8}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-wrap:break-word}
 a{color:var(--acc)}
@@ -16,6 +18,14 @@ code{background:var(--code);border:1px solid var(--line);border-radius:6px;paddi
 pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.83rem;line-height:1.7}
 pre code{background:none;border:0;padding:0;font-size:1em;white-space:inherit}
 .wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+nav{position:sticky;top:0;z-index:10;backdrop-filter:blur(12px);background:color-mix(in srgb,var(--bg) 82%,transparent);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:20px;height:58px}
+nav b{font-size:1.05rem;letter-spacing:-.01em;white-space:nowrap}nav b span{color:var(--acc)}
+nav .links{display:flex;gap:18px;margin-left:auto;font-size:.92rem}
+nav .links a{color:var(--mut);text-decoration:none;white-space:nowrap}nav .links a:hover{color:var(--fg)}
+nav button{background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:9px;padding:5px 10px;cursor:pointer;font-size:.85rem}
+section{scroll-margin-top:58px}
+@media (max-width:700px){nav .links a[href^="#"]{display:none}}
 .hero{padding:80px 0 60px;text-align:center;background:radial-gradient(60% 70% at 50% 0,color-mix(in srgb,var(--acc) 16%,transparent),transparent)}
 .pill{display:inline-block;border:1px solid var(--line);background:var(--panel);color:var(--mut);padding:4px 14px;border-radius:99px;font-size:.85rem}
 h1{font-size:clamp(2.2rem,6.5vw,3.9rem);line-height:1.08;letter-spacing:-.035em;margin:22px 0 16px}
@@ -55,6 +65,12 @@ footer{padding:34px 0 56px;border-top:1px solid var(--line);color:var(--mut);tex
 </style>
 </head>
 <body>
+<nav aria-label="Main"><div class="wrap">
+<b>easy<span>-spec</span></b>
+<div class="links"><a href="#example">Example</a><a href="#flow">Flow</a><a href="#limits">Limits</a><a href="#values">Values</a><a href="#when">Sessions</a><a href="https://github.com/paulobezerra/easy-spec">GitHub</a></div>
+<button type="button" id="theme" aria-label="Toggle theme">◐</button>
+</div></nav>
+
 <header class="hero">
 <div class="wrap">
 <span class="pill">easy-spec · spec-driven development skills for coding agents</span>
@@ -170,6 +186,13 @@ footer{padding:34px 0 56px;border-top:1px solid var(--line);color:var(--mut);tex
 <div class="wrap">MIT license · <a href="https://github.com/paulobezerra/easy-spec">github.com/paulobezerra/easy-spec</a></div>
 </footer>
 <script>
+var root = document.documentElement;
+try { var saved = localStorage.getItem("easy-spec-theme"); if (saved) root.dataset.theme = saved; } catch (e) {}
+document.getElementById("theme").addEventListener("click", function () {
+  var current = root.dataset.theme || (matchMedia("(prefers-color-scheme:light)").matches ? "light" : "dark");
+  root.dataset.theme = current === "dark" ? "light" : "dark";
+  try { localStorage.setItem("easy-spec-theme", root.dataset.theme); } catch (e) {}
+});
 document.getElementById("copy").addEventListener("click", function () {
   var button = this, code = document.getElementById("cmd");
   function done(text) { button.textContent = text; setTimeout(function () { button.textContent = "Copy"; }, 1600); }

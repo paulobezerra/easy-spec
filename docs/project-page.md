@@ -13,7 +13,7 @@ For whoever finds easy-spec: the README on GitHub and the public page say what i
 
 No text presents a list of supported agents: the agents the benchmark measures (see `benchmarks.md`) are not a compatibility list.
 
-The page adds an example (request, spec and proofs, said to be one) and what easy-spec does not do. It follows the system's light or dark theme and is a single self-contained file. The README links to it and to `LICENSE`; the page links to the repository.
+The page adds an example (request, spec and proofs, said to be one) and what easy-spec does not do. A fixed top bar links to the sections and the repository; its button switches the theme, which otherwise follows the system. The page is a single self-contained file. The README links to it and to `LICENSE`; the page links to the repository.
 
 Neither shows benchmark numbers. No result the project has not measured is promised.
 
