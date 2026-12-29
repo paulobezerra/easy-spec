@@ -21,6 +21,7 @@ CALLS = {
     "spec": "spec <new|improvement|bug|refactor|no-code|general>...",
     "code": "code <unit|integration|api|ui|migration|prompt-eval|command|general>... cleanup",
     "help": "help <cleanup|subagents>...",
+    "config": "config GIT=agent BASE_BRANCH=main VERIFY_ON_COMMIT=no VERIFY_DOCS=no ARTIFACT_LANGUAGE=en",
     "new project": "new project",
     "new spec": 'new spec --type bug --title "Cap late fees" [--id PAY-7 | --front payments]',
     "new backlog": 'new backlog "Payments"',
@@ -30,6 +31,11 @@ CALLS = {
     "check": "check SPC-001",
     "backlog": "backlog [front]",
 }
+
+# .es/config.env: the values the tool reads to decide. None means a local branch name.
+CONFIG = ".es/config.env"
+KEYS = {"GIT": ("agent", "user"), "BASE_BRANCH": None, "VERIFY_ON_COMMIT": ("yes", "no"),
+        "VERIFY_DOCS": ("yes", "no"), "ARTIFACT_LANGUAGE": ("en", "pt-BR")}
 
 DOUBT_ORDER = (
     "Never guess. To settle a doubt: 1) what the user already said; 2) this tool; "
@@ -87,7 +93,7 @@ def find_root(explicit):
         return Path(explicit).resolve()
     here = Path.cwd().resolve()
     for folder in (here, *here.parents):
-        if (folder / ".es" / "project.md").is_file():
+        if (folder / ".es" / "project.md").is_file() or (folder / CONFIG).is_file():
             return folder
         if (folder / ".git").exists():
             return folder
@@ -282,41 +288,127 @@ def code(number):
     return f"C{int(number):02d}"
 
 
+# ---------------------------------------------------------------- config
+
+def accepted(key):
+    options = KEYS[key]
+    return " or ".join(options) if options else "a local branch name, without spaces, not starting with '-' or 'origin/'"
+
+
+def valid(key, value):
+    if KEYS[key]:
+        return value in KEYS[key]
+    return bool(value) and not re.search(r"\s", value) and not value.startswith(("-", "origin/"))
+
+
+def parse_config(text):
+    """(values of the keys found, problems as (line, message, key to set)). Never echoes a whole line."""
+    values, problems = {}, []
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line:
+            continue
+        key, sep, value = line.partition("=")
+        if not sep or line.startswith("#"):
+            problems.append((number, "Line is not KEY=value.", None))
+        elif key not in KEYS:
+            problems.append((number, f"Unknown key {key}. Accepted: {', '.join(KEYS)}.", None))
+        elif key in values:
+            problems.append((number, f"Key {key} is repeated.", key))
+        else:
+            values[key] = value
+            if not valid(key, value):
+                problems.append((number, f"{key} must be {accepted(key)}.", key))
+    problems += [(1, f"Missing key {key} ({accepted(key)}).", key) for key in KEYS if key not in values]
+    return values, problems
+
+
+def config_problems(root):
+    path = root / CONFIG
+    values, problems = parse_config(read(root, path))
+    found = []
+    for line, message, key in problems:
+        if key:
+            fix = f"Run: python3 {sys.argv[0]} config {key}=<value>"
+        else:
+            fix = f"Rewrite the file without it: {call('config')}"
+        found.append({"file": CONFIG, "line": line, "message": message, "fix": fix})
+    return values, found
+
+
+def config_of(root):
+    """The valid values, or None in a folder easy-spec was never set up in."""
+    if not (root / CONFIG).is_file():
+        if (root / ".es" / "project.md").is_file():
+            raise Fail(f"No {CONFIG} in this project.", "Run es-init first.")
+        return None
+    values, problems = config_problems(root)
+    if problems:
+        raise Fail("\n".join(render(p) for p in problems))
+    return values
+
+
+def required_config(root):
+    values = config_of(root)
+    if values is None:
+        raise Fail(f"No {CONFIG} in this project.", "Run es-init first.")
+    return values
+
+
+def lines_of(values, *keys):
+    return "\n".join(f"{key}={values[key]}" for key in keys or KEYS)
+
+
+def configure(root, args):
+    """Show the values, or write them. Nothing is written unless all five end up valid."""
+    path = root / CONFIG
+    if not args:
+        values = required_config(root)
+        return {"values": values}, lines_of(values)
+    updates = {}
+    for arg in args:
+        key, sep, value = arg.partition("=")
+        if not sep:
+            raise Fail(f"'{arg}' is not KEY=value. Keys: {', '.join(KEYS)}.", "Copy: " + call("config"))
+        if key not in KEYS:
+            raise Fail(f"Unknown key {key}. Accepted: {', '.join(KEYS)}.", "Copy: " + call("config"))
+        updates[key] = value
+    for key, value in updates.items():
+        if not valid(key, value):
+            raise Fail(f"{key} must be {accepted(key)}.", "Nothing was written.")
+    old = read(root, path) if path.is_file() else ""
+    current, broken = parse_config(old)
+    merged = {**{k: v for k, v in current.items() if valid(k, v)}, **updates}
+    missing = [f"Missing key {key} ({accepted(key)})." for key in KEYS if key not in merged]
+    if missing:
+        raise Fail(" ".join(missing), "Nothing was written. Copy: " + call("config"))
+    if old and not broken:  # keep the file as it is, changing only the lines asked for
+        lines = []
+        for line in old.splitlines():
+            key = line.strip().partition("=")[0]
+            lines.append(f"{key}={updates[key]}" if key in updates else line)
+    else:
+        lines = [f"{key}={merged[key]}" for key in KEYS]
+    inside(root, path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8", newline="\n")
+    return {"values": merged}, lines_of(merged)
+
+
 # ---------------------------------------------------------------- documents
 
-def settings(root):
+def git_is_agents(root):
+    """For calls that change git: an invalid value stops instead of silently meaning 'user'."""
+    values = config_of(root)
+    return bool(values) and values["GIT"] == "agent"
+
+
+def check_project(root):
     path = root / ".es" / "project.md"
     if not path.is_file():
         raise Fail("No .es/project.md in this project.", "Run es-init first.")
     doc = Doc(root, path, "project")
-    values = {}
-    part = doc.section("Settings")
-    for number, line in part[1] if part else []:
-        match = re.match(r"^\s*[-*]\s+\**([a-z-]+)\s*:\**\s*(.*)$", line, re.I)
-        if match:
-            values[match.group(1).lower()] = (number, match.group(2).strip().strip("`*"))
-    return doc, values
-
-
-def setting(values, key):
-    return values.get(key, (None, ""))[1]
-
-
-def git_is_agents(root):
-    """For calls that change git: an invalid setting stops instead of silently meaning 'user'."""
-    return (root / ".es" / "project.md").is_file() and git_owner(root) == "agent"
-
-
-def check_project(root):
-    doc, values = settings(root)
-    doc.require("Settings", "Context", "Practices", "Checks", "Test requirements")
-    allowed = {"git": ("agent", "user"), "verify-on-commit": ("yes", "no"), "verify-docs": ("yes", "no")}
-    for key, options in allowed.items():
-        number, value = values.get(key, (1, ""))
-        if value.lower() not in options:
-            doc.add(number, f"Setting '{key}' must be {' or '.join(options)}.", f"Write '- {key}: {options[0]}'.")
-    if setting(values, "git").lower() == "agent" and not setting(values, "base-branch"):
-        doc.add(1, "Setting 'base-branch' is missing.", "Write '- base-branch: <local branch name>'.")
+    doc.require("Context", "Practices", "Checks", "Test requirements")
     return doc.problems
 
 
@@ -498,7 +590,7 @@ def git(root, *args):
         return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace")
     except FileNotFoundError:
-        raise Fail("git is not installed.", "Install git, or set 'git: user' in .es/project.md.")
+        raise Fail("git is not installed.", "Install git, or hand git to the user with: config GIT=user")
 
 
 def local_branches(root):
@@ -508,13 +600,6 @@ def local_branches(root):
 
 def in_ref(root, ref, path):
     return git(root, "cat-file", "-e", f"{ref}:./{path}").returncode == 0
-
-
-def git_owner(root):
-    owner = setting(settings(root)[1], "git").lower()
-    if owner not in ("agent", "user"):
-        raise Fail("Setting 'git' must be agent or user.", "Fix it in .es/project.md.")
-    return owner
 
 
 def refused(result):
@@ -562,10 +647,7 @@ def switch(root, *args):
 
 
 def make_branch(root, item_id, kind=None, title=None):
-    _, values = settings(root)
-    if git_owner(root) == "user":
-        return {"branch": None, "action": "none", "message": "Git belongs to the user; nothing was done."}
-    base = setting(values, "base-branch")
+    base = required_config(root)["BASE_BRANCH"]
     current = git(root, "branch", "--show-current").stdout.strip()
     name = find_branch(root, item_id, base)
     if name:
@@ -586,22 +668,24 @@ def make_branch(root, item_id, kind=None, title=None):
         else:
             break
     name = f"{BRANCH_PREFIX[kind]}/{folder_name(item_id)}-{short}"
-    project = ".es/project.md"
-    if base and not base.startswith("-") and base in local_branches(root) and in_ref(root, f"refs/heads/{base}", project):
+    needed = (".es/project.md", CONFIG)
+    both = " and ".join(needed)
+    if base in local_branches(root) and all(in_ref(root, f"refs/heads/{base}", f) for f in needed):
         start, head, message = base, f"refs/heads/{base}", f"Created {name} from {base}."
-    elif in_ref(root, "HEAD", project):
+    elif all(in_ref(root, "HEAD", f) for f in needed):
         start = current or "HEAD"
         head = f"refs/heads/{current}" if current else "HEAD"
-        message = f"Created {name} from the current branch ({start}): the base branch '{base}' does not have {project}."
+        message = f"Created {name} from the current branch ({start}): the base branch '{base}' does not have {both}."
     else:
-        raise Fail(f"Neither '{base}' nor the current branch has {project} committed.",
-                   "Commit .es/project.md and run this again.")
+        raise Fail(f"Neither '{base}' nor the current branch has {both} committed.",
+                   f"Commit {both} and run this again.")
     switch(root, "--no-track", "-c", name, head)
     return {"branch": name, "action": "created", "from": start, "message": message}
 
 
 def make_commit(root, kind, item_id, message, files, footers=()):
-    owner = git_owner(root)
+    values = required_config(root)
+    owner, language = values["GIT"], "\n" + lines_of(values, "ARTIFACT_LANGUAGE")
     message, kind = (message or "").strip(), COMMIT_ALIASES.get(kind, kind)
     if owner == "agent":
         if kind not in COMMIT_TYPES:
@@ -619,10 +703,10 @@ def make_commit(root, kind, item_id, message, files, footers=()):
     if problems:
         return {"commit": None, "action": "none", "errors": problems, "pending": pending,
                 "message": "\n".join(["Nothing was committed. Fix these and run it again:",
-                                      *[render(p) for p in problems]])}
+                                      *[render(p) for p in problems]]) + language}
     if owner == "user":
         return {"commit": None, "action": "none", "pending": pending,
-                "message": "Structure OK. Git belongs to the user; nothing was committed." + note + after}
+                "message": "Structure OK. Git belongs to the user; nothing was committed." + note + after + language}
     wanted, skipped = [], []
     for name in files:
         path = Path(name) if Path(name).is_absolute() else root / name
@@ -646,7 +730,7 @@ def make_commit(root, kind, item_id, message, files, footers=()):
     if skipped:
         note += f" Ignored, never committed: {', '.join(skipped)}."
     return {"commit": sha, "action": "committed", "files": wanted, "pending": pending,
-            "message": f"{sha} {subject}{note}{after}"}
+            "message": f"{sha} {subject}{note}{after}{language}"}
 
 
 # ---------------------------------------------------------------- IDs and backlog
@@ -766,7 +850,7 @@ def context(command, names):
         valid.append(f"topics: {', '.join(extra)}")
     if command == "spec":
         names = [SPEC_ALIASES.get(n, n) for n in names]
-    if command == "help" and names and all(n in ("commit", "start", "id", "check", "backlog") for n in names):
+    if command == "help" and names and all(n in ("config", "commit", "start", "id", "check", "backlog") for n in names):
         return "\n".join(call(n) for n in names)
     names = [n for n in names if n != "git"]  # git rules live in SKILL.md
     unknown = [n for n in names if n not in own and n not in extra]
@@ -786,14 +870,22 @@ def context(command, names):
 def new(root, args, options):
     kind, rest = (args[0], args[1:]) if args else ("", [])
     if kind == "project" and not rest:
+        try:
+            values = required_config(root)
+        except Fail as fail:
+            raise Fail(render(fail.item), "Write the values first: " + call("config"))
         text = template("project").replace("<project name>", root.name)
-        return {"file": create(root, root / ".es" / "project.md", text)}
+        file = create(root, root / ".es" / "project.md", text)
+        return {"file": file, "message": f"Created {file}.\n{lines_of(values, 'ARTIFACT_LANGUAGE')}"}
     if kind == "spec" and not rest:
         return new_spec(root, options)
     if kind == "backlog" and len(rest) == 1:
+        values = config_of(root)
         path = root / ".es" / "backlog" / f"{slug(rest[0])}.md"
         text = template("backlog").replace("<front>", " ".join(rest[0].split()))
-        return {"file": create(root, path, text)}
+        file = create(root, path, text)
+        language = f"\n{lines_of(values, 'ARTIFACT_LANGUAGE')}" if values else ""
+        return {"file": file, "message": f"Created {file}.{language}"}
     raise Fail("Copy one of:\n  " + "\n  ".join(call(n) for n in ("new project", "new spec", "new backlog")))
 
 
@@ -803,6 +895,7 @@ def new_spec(root, options):
     title = " ".join((options.get("title") or "").split())
     if kind not in BRANCH_PREFIX or not title:
         raise Fail("new spec needs --type and --title. Copy:\n  " + call("new spec"))
+    values = config_of(root)
     item_id = (options.get("id") or next_id(root, options.get("front") or "spc")).strip()
     if "\n" in item_id:
         raise Fail("The ID has a line break.", "Give the ID on one line.")
@@ -815,7 +908,8 @@ def new_spec(root, options):
     text = template("spec").replace("<ID>", item_id).replace("<title>", title)
     data = {"id": item_id, "file": create(root, path, text), "branch": branch and branch["branch"]}
     data["message"] = (f"Created {data['file']} ({item_id})" +
-                       (f". {branch['message']}" if branch else "."))
+                       (f". {branch['message']}" if branch else ".") +
+                       (f"\n{lines_of(values, 'GIT', 'ARTIFACT_LANGUAGE')}" if values else ""))
     return data
 
 
@@ -848,7 +942,11 @@ def start(root, item_id):
         problems += parsed.problems
     text = read(root, folder / "spec.md").strip()
     used = [t for t in proof_types() if re.search(rf"(?i)\bC\d+\b\W*\[{re.escape(t)}\]", text)]
-    parts = [branch["message"] if branch else "Git belongs to the user.", f"--- {doc.name} ---\n{text}"]
+    values = config_of(root)  # read again: the branch switch may have changed the file
+    parts = [branch["message"] if branch else "Git belongs to the user."]
+    if values:
+        parts.append(lines_of(values))
+    parts.append(f"--- {doc.name} ---\n{text}")
     if record.is_file():
         parts.append(f"--- {rel(root, record)} ---\n{read(root, record).strip()}")
     parts += [render(p) for p in problems]
@@ -868,7 +966,9 @@ def check(root, target):
     pending, files, notes = [], [], []
     if path.is_file():
         inside(root, path)
-        if path.name == "project.md":
+        if rel(root, path) == CONFIG:
+            problems = config_problems(root)[1]
+        elif path.name == "project.md":
             problems = check_project(root)
         elif path.name == "spec.md":
             problems = parse_spec(root, path)[0].problems
@@ -879,7 +979,7 @@ def check(root, target):
         elif path.parent.name == "backlog":
             problems = check_backlog(root, path)
         else:
-            raise Fail("Not an easy-spec file.", "Check project.md, spec.md, proofs.md or a backlog front.")
+            raise Fail("Not an easy-spec file.", "Check config.env, project.md, spec.md, proofs.md or a backlog front.")
         files = [rel(root, path)]
     else:
         require_spec(root, target)
@@ -952,14 +1052,20 @@ def run(argv):
     command, params = args[0], args[1:]
     try:
         if command in ("spec", "code", "help"):
-            print(context(command, params))
+            text = context(command, params)
+            values = config_of(find_root(options.get("root"))) if command == "spec" else None
+            if values:
+                text += "\n\n" + lines_of(values, "ARTIFACT_LANGUAGE")
+            print(text)
             return 0
         root = find_root(options.get("root"))
-        if command == "new":
+        if command == "config":
+            data, text = configure(root, params)
+        elif command == "new":
             data = new(root, params, options)
             text = data.pop("message", None) or f"Created {data['file']}."
             if params[0] in ("project", "spec"):
-                text += (" Write the whole file in one command (cat > file <<'EOF'), without reading it first:"
+                text += ("\nWrite the whole file in one command (cat > file <<'EOF'), without reading it first:"
                          f"\n\n{(root / data['file']).read_text(encoding='utf-8')}")
         elif command == "start" and len(params) == 1:
             data, text = start(root, params[0])

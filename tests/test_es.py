@@ -12,12 +12,6 @@ REPO = Path(__file__).resolve().parent.parent
 
 PROJECT = """# Project: demo
 
-## Settings
-- git: {git}
-- base-branch: main
-- verify-on-commit: no
-- verify-docs: no
-
 ## Context
 A demo.
 
@@ -30,6 +24,15 @@ true
 ## Test requirements
 none
 """
+
+KEYS = ("GIT", "BASE_BRANCH", "VERIFY_ON_COMMIT", "VERIFY_DOCS", "ARTIFACT_LANGUAGE")
+
+
+def config(**values):
+    merged = {"GIT": "user", "BASE_BRANCH": "main", "VERIFY_ON_COMMIT": "no", "VERIFY_DOCS": "no",
+              "ARTIFACT_LANGUAGE": "en", **values}
+    return "".join(f"{key}={merged[key]}\n" for key in KEYS)
+
 
 SPEC = """# {id} — Short links
 
@@ -73,6 +76,11 @@ class Base(unittest.TestCase):
         path.write_bytes(text.encode(encoding))
         return path
 
+    def project(self, **values):
+        """An initialized project: project.md and config.env."""
+        self.write(".es/project.md", PROJECT)
+        self.write(".es/config.env", config(**values))
+
     def spec(self, item_id="SPC-001", text=None):
         return self.write(f".es/specs/{item_id}/spec.md", text or SPEC.format(id=item_id))
 
@@ -85,6 +93,94 @@ class Base(unittest.TestCase):
 
     def make_spec(self, *args, kind="new", title="Short links"):
         return self.js("new", "spec", "--type", kind, "--title", title, *args)
+
+
+class Config(Base):
+    ARGS = ("GIT=agent", "BASE_BRANCH=main", "VERIFY_ON_COMMIT=no", "VERIFY_DOCS=no", "ARTIFACT_LANGUAGE=en")
+
+    def stored(self):
+        return (self.root / ".es/config.env").read_text(encoding="utf-8")
+
+    def test_config_creates_the_five_lines_in_order(self):
+        self.assertEqual(self.es("config", *self.ARGS).returncode, 0)
+        self.assertEqual(self.stored(), "".join(f"{line}\n" for line in self.ARGS))
+
+    def test_config_changes_one_line_and_shows_the_values(self):
+        self.es("config", *self.ARGS)
+        self.assertEqual(self.es("config", "VERIFY_DOCS=yes").returncode, 0)
+        expected = "".join(f"{line}\n" for line in self.ARGS).replace("VERIFY_DOCS=no", "VERIFY_DOCS=yes")
+        self.assertEqual(self.stored(), expected)
+        shown = self.es("config")
+        self.assertEqual((shown.returncode, shown.stdout), (0, expected))
+
+    def test_config_refuses_and_writes_nothing(self):
+        cases = ((("ARTIFACT_LANGUAGE=English",), "ARTIFACT_LANGUAGE must be en or pt-BR"),
+                 (("ARTIFACT_LANGUAGE=es",), "ARTIFACT_LANGUAGE must be en or pt-BR"),
+                 (("TOKEN=abc",), "Unknown key TOKEN. Accepted: GIT, BASE_BRANCH"),
+                 (("VERIFY_DOCS",), "'VERIFY_DOCS' is not KEY=value"),
+                 (("BASE_BRANCH=origin/main",), "BASE_BRANCH must be"),
+                 (("BASE_BRANCH=-x",), "BASE_BRANCH must be"),
+                 (("BASE_BRANCH=my branch",), "BASE_BRANCH must be"),
+                 (("BASE_BRANCH=",), "BASE_BRANCH must be"))
+        for extra, expected in cases:
+            result = self.es("config", *self.ARGS, *extra)
+            self.assertEqual(result.returncode, 1, extra)
+            self.assertIn(expected, result.stderr, extra)
+            self.assertFalse((self.root / ".es/config.env").exists(), extra)
+        result = self.es("config", *self.ARGS[:4])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Missing key ARTIFACT_LANGUAGE (en or pt-BR)", result.stderr)
+        self.assertFalse((self.root / ".es/config.env").exists())
+        self.es("config", *self.ARGS)
+        before = self.stored()
+        for extra, expected in cases:
+            self.assertEqual(self.es("config", *extra).returncode, 1, extra)
+            self.assertEqual(self.stored(), before, extra)
+
+    def test_check_names_file_line_and_fix_of_each_problem(self):
+        self.write(".es/config.env", "GIT=robot\n# note\nTOKEN=abc\nVERIFY_DOCS=no\nVERIFY_DOCS=no\n"
+                                     "loose\nBASE_BRANCH=main\nARTIFACT_LANGUAGE=en\n")
+        code, data = self.js("check", ".es/config.env")
+        self.assertEqual(code, 1)
+        found = [(e["line"], e["message"].split(".")[0]) for e in data["errors"]]
+        self.assertEqual(found, [(1, "GIT must be agent or user"), (2, "Line is not KEY=value"),
+                                 (3, "Unknown key TOKEN"), (5, "Key VERIFY_DOCS is repeated"),
+                                 (6, "Line is not KEY=value"), (1, "Missing key VERIFY_ON_COMMIT (yes or no)")])
+        for error in data["errors"]:
+            self.assertEqual(error["file"], ".es/config.env")
+            self.assertIn("es.py config ", error["fix"])
+        self.write(".es/config.env", "\n" + config())
+        self.assertEqual(self.js("check", ".es/config.env")[0], 0)
+
+    def test_project_needs_only_its_four_sections(self):
+        self.write(".es/config.env", config())
+        self.assertEqual(self.es("new", "project").returncode, 0)
+        self.assertNotIn("## Settings", (self.root / ".es/project.md").read_text(encoding="utf-8"))
+        self.write(".es/project.md", PROJECT)
+        self.assertEqual(self.js("check", ".es/project.md")[0], 0)
+
+    def test_new_project_needs_a_valid_config(self):
+        for text in (None, config(GIT="robot")):
+            if text:
+                self.write(".es/config.env", text)
+            result = self.es("new", "project")
+            self.assertEqual(result.returncode, 1, text)
+            self.assertIn("es.py config ", result.stderr)
+            self.assertFalse((self.root / ".es/project.md").exists())
+
+    def test_steps_that_write_give_the_values(self):
+        self.project(ARTIFACT_LANGUAGE="pt-BR")
+        line = "ARTIFACT_LANGUAGE=pt-BR"
+        out = self.es("new", "spec", "--type", "new", "--title", "t").stdout.splitlines()
+        self.assertIn("GIT=user", out)
+        self.assertIn(line, out)
+        self.spec()
+        self.assertIn(config(ARTIFACT_LANGUAGE="pt-BR").strip(), self.es("start", "SPC-001").stdout)
+        self.assertIn(line, self.es("spec", "bug").stdout.splitlines())
+        self.assertIn(line, self.es("new", "backlog", "Payments").stdout.splitlines())
+        self.assertIn(line, self.es("commit", "--type", "docs", "--message", "m", ".es/specs/SPC-001/spec.md").stdout.splitlines())
+        (self.root / ".es/project.md").unlink()
+        self.assertIn(line, self.es("new", "project").stdout.splitlines())
 
 
 class Context(Base):
@@ -117,6 +213,7 @@ class Context(Base):
 
 class Files(Base):
     def test_new_never_overwrites(self):
+        self.write(".es/config.env", config())
         self.assertEqual(self.es("new", "project").returncode, 0)
         path = self.root / ".es/project.md"
         path.write_text("mine")
@@ -125,11 +222,12 @@ class Files(Base):
         self.assertEqual(path.read_text(), "mine")
 
     def test_new_files_report_unfilled_fields(self):
+        self.write(".es/config.env", config())
         self.es("new", "project")
         code, data = self.js("check", ".es/project.md")
         self.assertEqual(code, 1)
-        self.assertIn("<agent or user>", self.messages(data))
-        self.write(".es/project.md", PROJECT.format(git="user"))
+        self.assertIn("<conventions that guide specs and code>", self.messages(data))
+        self.write(".es/project.md", PROJECT)
         self.make_spec()
         self.assertIn("<objective>", self.messages(self.js("check", "SPC-001")[1]))
 
@@ -165,7 +263,7 @@ class Files(Base):
         self.assertIn("without reading it first", out)
 
     def test_start_creates_the_record_and_shows_the_spec(self):
-        self.write(".es/project.md", PROJECT.format(git="user"))
+        self.project()
         self.spec()
         code, data = self.js("start", "SPC-001")
         self.assertEqual((code, data["criteria"], data["types"]), (0, ["C01", "C02"], ["api", "unit"]))
@@ -177,7 +275,7 @@ class Files(Base):
 
 class TaskTypes(Base):
     def start(self, tasks, waves="1. T01, T02, T03"):
-        self.write(".es/project.md", PROJECT.format(git="user"))
+        self.project()
         self.spec(text=SPEC.format(id="SPC-001").replace("- T01 (C01, C02): add the endpoint", tasks)
                   .replace("1. T01", waves))
         return self.js("start", "SPC-001")
@@ -344,13 +442,13 @@ class Git(Base):
         self.git("config", "user.name", "t")
         self.git("config", "user.email", "t@t")
 
-    def repo(self, owner="agent", commit=True):
+    def repo(self, owner="agent", commit=True, **values):
         self.git("init", "-q", "-b", "main")
         self.identify()
         self.write("app.txt", "one\n")
         self.git("add", "app.txt")
         self.git("commit", "-qm", "start")
-        self.write(".es/project.md", PROJECT.format(git=owner))
+        self.project(GIT=owner, **values)
         if commit:
             self.git("add", ".es")
             self.git("commit", "-qm", "init")
@@ -419,11 +517,55 @@ class Git(Base):
         self.assertEqual((code, self.current()), (1, "main"))
         self.assertIn("already has a spec", self.messages(data))
 
+    def assert_stopped(self, expected):
+        self.spec("A-1")
+        head = self.git("rev-parse", "HEAD")
+        self.write("a.txt", "a")
+        for args in (("new", "spec", "--type", "new", "--title", "t"), ("new", "backlog", "Payments"),
+                     ("start", "A-1"), ("commit", "--type", "fix", "--message", "m", "a.txt")):
+            result = self.es(*args)
+            self.assertEqual(result.returncode, 1, args)
+            self.assertIn(expected, result.stderr, args)
+        self.assertEqual(sorted(p.name for p in (self.root / ".es/specs").iterdir()), ["A-1"])
+        self.assertEqual(os.listdir(self.root / ".es/specs/A-1"), ["spec.md"])
+        self.assertFalse((self.root / ".es/backlog").exists())
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertEqual(self.git("branch", "--format=%(refname:short)"), "main")
+
+    def test_missing_config_points_to_es_init(self):
+        self.repo()
+        (self.root / ".es/config.env").unlink()
+        self.write(".es/project.md", PROJECT + "\n## Settings\n- git: agent\n- base-branch: main\n")
+        self.assert_stopped("Run es-init")
+
+    def test_invalid_config_stops_every_step(self):
+        self.repo()
+        self.write(".es/config.env", config(GIT="agent", VERIFY_DOCS="maybe"))
+        self.assert_stopped("VERIFY_DOCS must be yes or no")
+
+    def test_branch_starts_from_the_configured_base(self):
+        self.repo(BASE_BRANCH="trunk")
+        self.git("branch", "trunk")
+        self.write("app.txt", "two\n")
+        self.git("commit", "-qam", "only on main")
+        self.assertEqual(self.make("A-1")[0], 0)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "trunk"))
+
+    def test_base_without_the_config_is_not_used(self):
+        self.repo(commit=False, BASE_BRANCH="trunk")
+        self.git("add", ".es/project.md")
+        self.git("commit", "-qm", "project only")
+        self.git("branch", "trunk")
+        self.git("add", ".es")
+        self.git("commit", "-qm", "config")
+        self.assertEqual(self.make("A-1")[0], 0)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "main"))
+
     def test_invalid_git_setting_stops_new_spec(self):
         self.repo(owner="<agent or user>")
         code, data = self.make("A-1")
         self.assertEqual(code, 1)
-        self.assertIn("agent or user", self.messages(data))
+        self.assertIn("GIT must be agent or user", self.messages(data))
         self.assertFalse((self.root / ".es/specs/A-1").exists())
 
     def test_no_branch_or_file_when_branching_fails(self):
@@ -569,8 +711,8 @@ class Git(Base):
     def test_first_commit_of_a_repository(self):
         self.git("init", "-q", "-b", "main")
         self.identify()
-        self.write(".es/project.md", PROJECT.format(git="agent"))
-        self.assertEqual(self.commit(".es/project.md", kind="chore", item_id=None)[0], 0)
+        self.project(GIT="agent")
+        self.assertEqual(self.commit(".es/project.md", ".es/config.env", kind="chore", item_id=None)[0], 0)
 
     def test_ids_and_status_see_specs_on_other_branches(self):
         self.repo()
