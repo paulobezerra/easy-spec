@@ -149,6 +149,24 @@ class Report(unittest.TestCase):
             for measure in ("all", "new", "seconds"):
                 self.assertTrue(any(l.startswith(f"| all | sdd-lite | {measure} | 7 |") for l in part), part)
 
+    def test_partial_total_is_marked_and_left_out_of_the_token_pairs(self):
+        cells = recorded_cells()
+        cut_code, cut_verify = cells["improvement", "codex"], cells["planted-defect", "codex"]
+        for state in (cut_code, cut_code["with_verify"], cut_verify["with_verify"]):
+            state["without_total"] = 1
+        text = self.text(cells)
+        for title, partial, pairs in (("Without es-verify", {"improvement"}, 8),
+                                      ("With es-verify", {"improvement", "planted-defect"}, 7)):
+            part = section(text, title)
+            for scenario in ("improvement", "planted-defect"):
+                columns = next(l for l in part if l.startswith(f"| {scenario} | codex | easy-spec |")).split("|")
+                marked = [columns[i].endswith("(partial) ") for i in (6, 7)]
+                self.assertEqual(marked, [scenario in partial] * 2, (title, columns))
+                self.assertNotIn("not measured", "|".join(columns))
+            for measure, n in (("all", pairs), ("new", pairs), ("seconds", 9)):
+                self.assertTrue(any(l.startswith(f"| all | sdd-lite | {measure} | {n} |") for l in part),
+                                (title, measure, part))
+
     def test_conditions_name_what_differs(self):
         same = section(self.text(recorded_cells()), "Conditions")
         self.assertTrue(any("the same as on 2026-12-28" in l for l in same), same)

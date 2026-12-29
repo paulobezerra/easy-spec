@@ -53,6 +53,7 @@ No proof run, because it needs tokens: that the saved Codex and Antigravity logi
 - C12 [unit] `report.py` where a CLI version, model or image id differs from the reference -> the conditions section names the item with both values; with none different it says so; in both cases it declares the sentence that names the command as a difference and says that a change of the model behind a name cannot be detected
 - C13 [unit] `profile.py` on a Claude cell whose log ends in half a line -> exit 0, the step's row comes from the complete lines
 - C14 [unit] `profile.py` on a label with Codex and Antigravity cells -> under each of them only the notice that it reads only Claude Code logs, no table and no zeros; the Claude cell keeps its table
+- C15 [unit] `report.py` on cells where a step that ran has no token total, others having one -> in the table without and with es-verify that the step belongs to, the run's tokens are shown marked as partial and the run is left out of the all-tokens and new-tokens pairs; its seconds and tests still count
 
 ## Tasks
 - T01 [bug] (C05, C06): ignore the incomplete line in `evals/run.py` and `benchmarks/docker/cell.py`, with the test of C06
@@ -60,9 +61,11 @@ No proof run, because it needs tokens: that the saved Codex and Antigravity logi
 - T03 [improvement] (C09, C10, C11, C12): reference data, `report.py` and its tests
 - T04 [no-code]: `benchmarks/README.md` and the benchmarks line of `.es/project.md`
 - T05 [bug] (C02, C13, C14): after es-verify, the C02 test fails when es-verify's seconds reach the row without it, and `benchmarks/profile.py` handles cut and non-Claude cells
+- T06 [bug] (C15): mark a partial token total in `benchmarks/report.py` and leave it out of the token pairs
 
 ## Waves
 1. T01
 2. T02
 3. T03, T04
 4. T05
+5. T06

@@ -16,3 +16,4 @@ The dry-run tests need `BENCH_DRY=1` (Docker, no tokens).
 - C12: tests/test_benchmarks.py - Report.test_conditions_name_what_differs
 - C13: tests/test_benchmarks.py - Profile.test_incomplete_line_is_ignored
 - C14: tests/test_benchmarks.py - Profile.test_other_clis_are_named_as_not_read_and_show_no_numbers
+- C15: tests/test_benchmarks.py - Report.test_partial_total_is_marked_and_left_out_of_the_token_pairs

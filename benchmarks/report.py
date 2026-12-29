@@ -3,6 +3,7 @@
 
 Usage: report.py <label>
 Tokens are input, output, and cache reads added up, in millions; a stage cut at the limit counts what it logged.
+When a step that ran logged no total, the run's tokens are marked partial and stay out of the token pairs.
 """
 import json, pathlib, statistics, sys
 
@@ -33,19 +34,22 @@ def row(scenario, cli, state):
             'passed': f'{sum(judged.values())}/{len(judged)}' if judged else None,
             'all': None if total is None else round(total / 1e6, 2),
             'new': None if total is None else round(state['new_tokens'] / 1e3),
-            'committed': state.get('committed'), 'cut': state.get('cut')}
+            'committed': state.get('committed'), 'cut': state.get('cut'),
+            'partial': total is not None and bool(state.get('without_total'))}
 
 def line(r):
     show = lambda value, text=str: MISSING if value is None else text(value)
     yes = lambda value: 'yes' if value else 'no'
+    tokens = lambda value: show(value) + (' (partial)' if r.get('partial') else '')
     return (f"| {r['scenario']} | {r['cli']} | {r['flow']} | {show(r['seconds'], '{:.0f}'.format)} | "
-            f"{show(r['passed'])} | {show(r['all'])} | {show(r['new'])} | {show(r['committed'], yes)} | "
+            f"{show(r['passed'])} | {tokens(r['all'])} | {tokens(r['new'])} | {show(r['committed'], yes)} | "
             f"{show(r['cut'], yes)} |")
 
 def compare(rows, measure, other):
     """Mean of the paired ratios easy-spec / other and its 95% interval (Student t)."""
     ratios = [rows[s, c, 'easy-spec'][measure] / rows[s, c, other][measure]
-              for s, c, f in rows if f == other and (s, c, 'easy-spec') in rows]
+              for s, c, f in rows if f == other and (s, c, 'easy-spec') in rows
+              and (measure == 'seconds' or not rows[s, c, 'easy-spec'].get('partial'))]
     if len(ratios) < 5:
         return f'{len(ratios)} | - | too few pairs'
     quantile = {5: 2.776, 6: 2.571, 7: 2.447, 8: 2.365, 9: 2.306}[len(ratios)]
