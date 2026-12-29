@@ -22,7 +22,7 @@ CALLS = {
     "spec": "spec <new|improvement|bug|refactor|no-code|general>...",
     "code": "code <unit|integration|api|ui|migration|prompt-eval|command|general>... cleanup",
     "help": "help <cleanup|subagents>...",
-    "config": "config GIT=agent BASE_BRANCH=main VERIFY_ON_COMMIT=no VERIFY_DOCS=no ARTIFACT_LANGUAGE=en",
+    "config": "config GIT=agent BASE_BRANCH=main VERIFY_DOCS=no ARTIFACT_LANGUAGE=en",
     "new project": "new project",
     "new spec": 'new spec --type bug --title "Cap late fees" [--id PAY-7 | --front payments]',
     "new backlog": 'new backlog "Payments"',
@@ -37,7 +37,7 @@ CALLS = {
 
 # .es/config.env: the values the tool reads to decide. None means a local branch name.
 CONFIG = ".es/config.env"
-KEYS = {"GIT": ("agent", "user"), "BASE_BRANCH": None, "VERIFY_ON_COMMIT": ("yes", "no"),
+KEYS = {"GIT": ("agent", "user"), "BASE_BRANCH": None,
         "VERIFY_DOCS": ("yes", "no"), "ARTIFACT_LANGUAGE": ("en", "pt-BR")}
 
 DOUBT_ORDER = (
@@ -421,7 +421,7 @@ def lines_of(values, *keys):
 
 
 def configure(root, args):
-    """Show the values, or write them. Nothing is written unless all five end up valid."""
+    """Show the values, or write them. Nothing is written unless every key ends up valid."""
     path = root / CONFIG
     if not args:
         values = required_config(root)
@@ -770,7 +770,7 @@ def make_commit(root, kind, item_id, message, files, footers=()):
     proven = [owners.get(Path(f).parent.name, Path(f).parent.name) for f in files
               if Path(f).name == "proofs.md" and ".es" in Path(f).parts]
     after = f" Next step: es-code {item_id or spec_of[0]}" if kind == "docs" and spec_of and not proven else ""
-    if proven and values["VERIFY_ON_COMMIT"] == "no":
+    if proven:
         after = f" Next step: es-verify {item_id or proven[0]}"
     if problems:
         return {"commit": None, "action": "none", "errors": problems, "pending": pending,
@@ -1200,15 +1200,36 @@ def form_problem(root, kind, proof):
         else "starts with a file of the project"
 
 
+def cited_tests(root, kind, proof):
+    """[(file, name, line or None)] of the tests a proof of this type cites."""
+    if kind not in TESTED or PENDING.match(proof):
+        return []
+    return [(path, name, line_of(root, path, name)) for path, name in tests_named(root, proof)]
+
+
+def proof_type(criterion):
+    """The type a criterion's text starts with: '[unit] ...' -> 'unit'."""
+    tag = re.match(r"^\[([^\]]*)\]", criterion)
+    return tag.group(1).strip().lower() if tag else ""
+
+
+def missing_test(criterion, path, name):
+    return {"message": f"{criterion} cites the test '{name}', which is not in {path}.",
+            "fix": "Cite a test that exists."}
+
+
+def criterion_texts(doc):
+    """{code: text} of the acceptance criteria of a parsed spec."""
+    part = doc.section("Acceptance criteria")
+    matches = (CRITERION.match(text) for _, text in (entries(part[1]) if part else []))
+    return {code(m.group(1)): m.group(2) for m in matches if m}
+
+
 def criteria_of(root, folder):
     """Each criterion beside its proof and the lines of the cited tests, with what the tool finds wrong."""
     doc, criteria = parse_spec(root, folder / "spec.md")
     problems = list(doc.problems)
-    texts = {}
-    part = doc.section("Acceptance criteria")
-    for _, text in entries(part[1]) if part else []:
-        if match := CRITERION.match(text):
-            texts[code(match.group(1))] = match.group(2)
+    texts = criterion_texts(doc)
     record = folder / "proofs.md"
     proofs, name = {}, rel(root, record)
     if record.is_file():
@@ -1229,8 +1250,7 @@ def criteria_of(root, folder):
         def add(message, fix):
             problems.append({"file": name, "line": number, "message": message, "fix": fix})
 
-        tag = re.match(r"^\[([^\]]*)\]", text)
-        kind = tag.group(1).strip().lower() if tag else ""
+        kind = proof_type(text)
         if PENDING.match(proof):
             add(f"{criterion} is PENDING.", "It has no proof.")
             continue
@@ -1238,13 +1258,11 @@ def criteria_of(root, folder):
         cited = cited_file(proof)
         if wrong and not (cited and kind != "command" and not (root / cited.lstrip("/")).exists()):
             add(f"{criterion} is [{kind}], and such a proof {wrong}.", "Prove it as the type asks.")
-        if kind in TESTED:
-            for path, test in tests_named(root, proof):
-                at = line_of(root, path, test)
-                if at:
-                    entry["test"].append(f"{path}:{at}")
-                else:
-                    add(f"{criterion} cites the test '{test}', which is not in {path}.", "Cite a test that exists.")
+        for path, test, at in cited_tests(root, kind, proof):
+            if at:
+                entry["test"].append(f"{path}:{at}")
+            else:
+                add(**missing_test(criterion, path, test))
     return found, problems
 
 
@@ -1530,7 +1548,7 @@ def check(root, target):
 
 def check_before_commit(root, item_id, files):
     """Structure of what this commit is about. PENDING is reported, not an error."""
-    folders, problems, pending = set(), [], []
+    folders, problems, pending, records = set(), [], [], set()
     if item_id:
         folders.add(spec_dir(root, item_id))
     for name in files:
@@ -1542,6 +1560,8 @@ def check_before_commit(root, item_id, files):
             problems += check_project(root)
         elif parts[:2] == (".es", "specs") and len(parts) == 4:
             folders.add(path.parent)
+            if parts[3] == "proofs.md":
+                records.add(path.parent)
         elif parts[:2] == (".es", "backlog"):
             problems += check_backlog(root, path)
         elif is_document(root, path):
@@ -1555,6 +1575,11 @@ def check_before_commit(root, item_id, files):
             record, left = parse_proofs(root, folder / "proofs.md", criteria)
             problems += record.problems
             pending += left
+            if folder in records:  # other records, older ones included, stop nothing
+                for name, text in criterion_texts(doc).items():
+                    number, proof = record.proofs.get(name, (None, ""))
+                    problems += [{"file": record.name, "line": number, **missing_test(name, path, test)}
+                                 for path, test, at in cited_tests(root, proof_type(text), proof) if not at]
     return problems, pending
 
 

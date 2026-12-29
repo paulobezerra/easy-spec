@@ -25,11 +25,11 @@ true
 none
 """
 
-KEYS = ("GIT", "BASE_BRANCH", "VERIFY_ON_COMMIT", "VERIFY_DOCS", "ARTIFACT_LANGUAGE")
+KEYS = ("GIT", "BASE_BRANCH", "VERIFY_DOCS", "ARTIFACT_LANGUAGE")
 
 
 def config(**values):
-    merged = {"GIT": "user", "BASE_BRANCH": "main", "VERIFY_ON_COMMIT": "no", "VERIFY_DOCS": "no",
+    merged = {"GIT": "user", "BASE_BRANCH": "main", "VERIFY_DOCS": "no",
               "ARTIFACT_LANGUAGE": "en", **values}
     return "".join(f"{key}={merged[key]}\n" for key in KEYS)
 
@@ -96,14 +96,16 @@ class Base(unittest.TestCase):
 
 
 class Config(Base):
-    ARGS = ("GIT=agent", "BASE_BRANCH=main", "VERIFY_ON_COMMIT=no", "VERIFY_DOCS=no", "ARTIFACT_LANGUAGE=en")
+    ARGS = ("GIT=agent", "BASE_BRANCH=main", "VERIFY_DOCS=no", "ARTIFACT_LANGUAGE=en")
 
     def stored(self):
         return (self.root / ".es/config.env").read_text(encoding="utf-8")
 
-    def test_config_creates_the_five_lines_in_order(self):
+    def test_config_creates_the_five_lines_in_order(self):  # four now; SPC-001's proof cites this name
         self.assertEqual(self.es("config", *self.ARGS).returncode, 0)
         self.assertEqual(self.stored(), "".join(f"{line}\n" for line in self.ARGS))
+        self.assertEqual(self.es("check", ".es/config.env").returncode, 0)
+        self.assertEqual(self.es("new", "project").returncode, 0)
 
     def test_config_changes_one_line_and_shows_the_values(self):
         self.es("config", *self.ARGS)
@@ -127,7 +129,7 @@ class Config(Base):
             self.assertEqual(result.returncode, 1, extra)
             self.assertIn(expected, result.stderr, extra)
             self.assertFalse((self.root / ".es/config.env").exists(), extra)
-        result = self.es("config", *self.ARGS[:4])
+        result = self.es("config", *self.ARGS[:3])
         self.assertEqual(result.returncode, 1)
         self.assertIn("Missing key ARTIFACT_LANGUAGE (en or pt-BR)", result.stderr)
         self.assertFalse((self.root / ".es/config.env").exists())
@@ -145,7 +147,7 @@ class Config(Base):
         found = [(e["line"], e["message"].split(".")[0]) for e in data["errors"]]
         self.assertEqual(found, [(1, "GIT must be agent or user"), (2, "Line is not KEY=value"),
                                  (3, "Unknown key TOKEN"), (5, "Key VERIFY_DOCS is repeated"),
-                                 (6, "Line is not KEY=value"), (1, "Missing key VERIFY_ON_COMMIT (yes or no)")])
+                                 (6, "Line is not KEY=value")])
         for error in data["errors"]:
             self.assertEqual(error["file"], ".es/config.env")
             self.assertIn("es.py config ", error["fix"])
@@ -1092,23 +1094,38 @@ class Verify(Base):
             self.assertEqual((code, len(data["errors"]), data["errors"][0]["line"]), (1, 1, 3), (proof, data))
 
     def test_next_step_after_each_commit(self):
-        for value, expected in (("no", True), ("yes", False)):
-            with self.subTest(value):
-                self.setUp()
-                self.repo(VERIFY_ON_COMMIT=value)
-                self.spec()
-                self.proofs("- C01: command true", "- C02: command true")
-                data = self.js("commit", "--type", "feat", "--id", "SPC-001", "--message", "m",
-                               ".es/specs/SPC-001/spec.md", ".es/specs/SPC-001/proofs.md")[1]
-                first = data["message"].split("\nARTIFACT_LANGUAGE")[0]
-                if expected:
-                    self.assertTrue(first.endswith("Next step: es-verify SPC-001"), first)
-                else:
-                    self.assertNotIn("Next step", first)
-                self.spec("SPC-002")
-                data = self.js("commit", "--type", "docs", "--id", "SPC-002", "--message", "add spec",
-                               ".es/specs/SPC-002/spec.md")[1]
-                self.assertTrue(data["message"].split("\nARTIFACT_LANGUAGE")[0].endswith("Next step: es-code SPC-002"))
+        self.repo()
+        self.spec()
+        self.proofs("- C01: command true", "- C02: command true")
+        data = self.js("commit", "--type", "feat", "--id", "SPC-001", "--message", "m",
+                       ".es/specs/SPC-001/spec.md", ".es/specs/SPC-001/proofs.md")[1]
+        first = data["message"].split("\nARTIFACT_LANGUAGE")[0]
+        self.assertTrue(first.endswith("Next step: es-verify SPC-001"), first)
+        self.spec("SPC-002")
+        data = self.js("commit", "--type", "docs", "--id", "SPC-002", "--message", "add spec",
+                       ".es/specs/SPC-002/spec.md")[1]
+        self.assertTrue(data["message"].split("\nARTIFACT_LANGUAGE")[0].endswith("Next step: es-code SPC-002"))
+
+    def test_commit_refuses_a_cited_test_that_is_not_in_the_file(self):
+        self.repo()
+        self.write("tests/t.py", "def test_a():\n    pass\n")
+        self.proof_project("- C01: tests/t.py - test_a", "- C02: tests/t.py::test_gone")
+        record = ".es/specs/FUN-1/proofs.md"
+        head = self.git("rev-parse", "HEAD")
+        for extra in ((), ("--id", "FUN-1")):
+            code, data = self.js("commit", "--type", "feat", "--message", "m", *extra, record, "tests/t.py")
+            self.assertEqual((code, data["commit"]), (1, None), extra)
+            self.assertEqual([(e["file"], e["line"]) for e in data["errors"]], [(record, 4)])
+            self.assertIn("test_gone", data["errors"][0]["message"])
+            self.assertTrue(data["errors"][0]["fix"])
+            self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.proofs("- C01: tests/t.py - test_a", "- C02: PENDING", item_id="FUN-1")
+        self.proof_project("- C01: tests/t.py - test_old", "- C02: command true", item_id="OLD-1")
+        self.assertEqual(self.js("commit", "--type", "feat", "--message", "m", record, "tests/t.py")[0], 0)
+        for item_id in ("FUN-1", "OLD-1"):
+            self.write(f"{item_id}.py", "x\n")
+            code, data = self.js("commit", "--type", "feat", "--id", item_id, "--message", "m", f"{item_id}.py")
+            self.assertEqual(code, 0, data)
 
 
 if __name__ == "__main__":

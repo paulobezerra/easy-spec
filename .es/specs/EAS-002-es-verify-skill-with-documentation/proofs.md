@@ -1,17 +1,17 @@
 # Proofs: EAS-002
 
-R1, R2 and R3 ran in this session on new temporary projects (`ARTIFACT_LANGUAGE=en`), with the repository's tool, following the `SKILL.md` of this repository. They were run by the agent that implemented the spec and wrote the projects, not by an independent agent. Before the change there was no skill to run.
+R1 and R2 ran in this session on new temporary projects (`ARTIFACT_LANGUAGE=en`), with the repository's tool, following the `SKILL.md` of this repository. They were run by the agent that implemented the spec and wrote the projects, not by an independent agent. Before the change there was no skill to run. Verification before commits was dropped afterwards, and the verification text changed with it (the newest-wins rule among them); the runs were not repeated.
 
 - C01: tests/test_es.py - Verify.test_branch_scope_is_what_changed_and_base_is_the_whole_project, Verify.test_uncovered_files_without_git
 - C02: tests/test_es.py - Verify.test_documented_specs_from_newest_to_oldest, Verify.test_doc_creates_and_adds_to_the_lines, Verify.test_bad_lines_and_removed_files_stop_check_and_commit
 - C03: tests/test_es.py - Verify.test_one_spec_with_its_proofs_files_and_documents, Verify.test_files_on_the_base_and_none_at_all, Verify.test_proof_forms_by_type
-- C04: PENDING, criterion changed
+- C04: tests/test_es.py - Verify.test_next_step_after_each_commit
 - C05: R1 -> reported with file, line, case and `es-code SPC-001`: cap missing (`fees.py:6`, [80, 80] gives 160; C02 cites a test that does not check it), C03 PENDING, C04 proven by command, C05 test compares 2 days -> 10, and `shipping.py:2` (total 120 charged 10, documented as free); C01 not reported, no style remark; `notify` mentioned apart, `telemetry.py` not mentioned; only `docs/` changed and nothing of the project ran
 - C06: R1 -> `docs/coupons.md` created by `doc` for SPC-002; `docs/cart.md` updated and given SPC-003; no document for SPC-001; `docs/shipping.md` unchanged; `docs/receipt.md` not opened; commit `docs: document coupons and bulk discount` holds those two files only
 - C07: R2 -> `VERIFY_DOCS=no`: SPC-002 (15 minutes) wins, no problem reported, no `docs/`, HEAD 2958674 before and after. `yes`: `docs/export.md` created by `doc` with `Files:` and no `Specs:` (test and `settings.json` in it, no document of their own), its code not reported as unasked; `docs/session-timeout.md` for both specs; commit `docs: ...` holds the two documents only
 - C09: command yaml parse of the frontmatter of `skills/es-verify/SKILL.md`, `ls -A skills/es-verify` and `grep -n "es-verify" .es/project.md` -> `name: es-verify`, non-empty description covering verify and document; only `SKILL.md`; line 7, the layout line
-- C11: PENDING
-- C12: PENDING
-- C13: PENDING
-- C14: PENDING
-- C15: PENDING
+- C11: tests/test_es.py - Verify.test_commit_refuses_a_cited_test_that_is_not_in_the_file
+- C12: tests/test_es.py - Config.test_config_creates_the_five_lines_in_order
+- C13: command `grep -rnE "VERIFY_ON_COMMIT|CHECK_HOOK" skills tests .es/config.env .es/project.md evals/*/project` -> no output, exit 1 (before: 17 lines)
+- C14: command `git diff main -- skills/es-code skills/es-init/texts/code` -> one line changed, the sentence on the dropped key removed (before: also the es-verify step)
+- C15: command `grep -n "newest wins" skills/es-init/texts/verify/base.md` -> one line, the rule for specs with no document with `VERIFY_DOCS` `yes` or `no` (before: under `VERIFY_DOCS=no` only)

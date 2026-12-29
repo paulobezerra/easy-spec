@@ -8,7 +8,8 @@ Open in one command what the output names: the changed or listed files, the cite
 
 ## What to compare
 - `VERIFY_DOCS=yes`: `docs/` outranks the specs. A documented spec is ignored: compare its documents with the code. A difference that a newer spec in scope explains updates the document; one that no spec explains is a problem and that document does not change, also when the document lists no spec.
-- `VERIFY_DOCS=no`: use only the specs in scope and write nothing. Where two diverge, the newest wins (they are listed newest first).
+- `VERIFY_DOCS=no`: use only the specs in scope and write nothing.
+- Specs with no document, with `VERIFY_DOCS` `yes` or `no`: where two diverge, the newest wins (they are listed newest first). What it changed or removed is no problem in the older one, neither in the code nor in its proofs, and the older spec is not edited.
 - A spec with no document: the code does what each criterion says, and its proof exists, is of the requested type and compares against the spec's value (read the cited test). A PENDING or missing proof is a problem.
 
 ## Report
@@ -30,6 +31,5 @@ When the output lists files no document covers, group them by feature and docume
 Too big for one run: commit what you finished and say what is missing. Running again goes on from there, since only what no document covers is listed.
 
 ## Commit
-Run on its own, commit only the documents you wrote; if none, commit nothing:
+Commit only the documents you wrote; if none, commit nothing:
 `python3 es.py commit --type docs --message "document late fees" docs/late-fees.md`
-Called by es-code before its commit, a problem es-code fixes is no longer open: write that feature's document after the fix, from the fixed code. Do not commit: es-code commits the documents with its own files.

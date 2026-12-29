@@ -17,4 +17,4 @@ Never end your turn by saying what you will do. Stop only for a missing decision
 
 ## Record and commit
 In `proofs.md`, every criterion: `- C01: path/to/test - name`, `- C03: command npm run build -> exit 0`, `- C04: PENDING, expiry not defined`.
-Then one commit for the whole spec, also when something is PENDING (only finished tasks' files). Say the delivery is complete only when it reports nothing PENDING. If `VERIFY_ON_COMMIT=yes`, first run es-verify on this spec: fix what it reports that the spec defines, repeat only the affected proofs, do not run es-verify again, write after the fix the documents a fixed problem had blocked, and commit them with the code. What the spec does not define stays open: report it.
+Then one commit for the whole spec, also when something is PENDING (only finished tasks' files). Say the delivery is complete only when it reports nothing PENDING.
