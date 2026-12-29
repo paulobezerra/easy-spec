@@ -16,21 +16,20 @@ SKILL = Path(__file__).resolve().parent.parent
 TEXTS = SKILL / "texts"
 TEMPLATES = SKILL / "templates"
 
-USAGE = """usage: es.py <command> [--json] [--root DIR]
-  spec <type>... [topic]...      context for es-spec
-  code <proof>... [topic]...     context for es-code
-  help <topic>...                extra guidance
-  new project                    create .es/project.md
-  new spec [--id ID | --front NAME] [--title TITLE]
-  new proofs <ID>                one PENDING line per criterion
-  new backlog <front>
-  id <front>                     next free ID (use "spc" for a spec with no front)
-  check <ID | file>              structure only
-  branch <ID>                    switch to the branch of this spec
-  branch <ID> --type TYPE --title TITLE    create it (es-spec only)
-  commit --type TYPE [--id ID] --message TEXT <file>...
-  backlog [front]                where each item stands
---json works on new, id, check, branch, commit and backlog."""
+# Every call, ready to copy. Errors and --help print these.
+CALLS = {
+    "spec": "spec <new|improvement|bug|refactor|no-code|general>...",
+    "code": "code <unit|integration|api|ui|migration|prompt-eval|command|general>... cleanup",
+    "help": "help <characterization|cleanup|subagents>...",
+    "new project": "new project",
+    "new spec": 'new spec --type bug --title "Cap late fees" [--id PAY-7 | --front payments]',
+    "new backlog": 'new backlog "Payments"',
+    "start": "start SPC-001",
+    "commit": 'commit --type fix --id SPC-001 --message "cap late fees" [--footer "Key: value"] <file>...',
+    "id": 'id "Payments"',
+    "check": "check SPC-001",
+    "backlog": "backlog [front]",
+}
 
 DOUBT_ORDER = (
     "Never guess. To settle a doubt: 1) this tool; 2) the project's files, code and "
@@ -52,6 +51,18 @@ BRANCH_PREFIX = {"new": "feature", "improvement": "feature", "general": "feature
                  "bug": "bugfix", "no-code": "chore", "refactor": "refactor"}
 # Conventional Commits types, as in @commitlint/config-conventional.
 COMMIT_TYPES = ("feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert")
+# Words agents have used for the same thing.
+SPEC_ALIASES = {"fix": "bug", "bugfix": "bug", "feat": "new", "feature": "new"}
+COMMIT_ALIASES = {"bug": "fix", "bugfix": "fix", "new": "feat", "feature": "feat"}
+FOOTER = re.compile(r"^(?:BREAKING CHANGE|[A-Za-z][A-Za-z-]*)(?:: | #)\S.*$")
+
+
+def call(name):
+    return f"python3 {sys.argv[0]} {CALLS[name]}"
+
+
+def usage():
+    return "\n".join(f"  {call(name)}" for name in CALLS)
 
 
 class Fail(Exception):
@@ -291,9 +302,8 @@ def setting(values, key):
 
 
 def git_is_agents(root):
-    if not (root / ".es" / "project.md").is_file():
-        return False
-    return setting(settings(root)[1], "git").lower() == "agent"
+    """For calls that change git: an invalid setting stops instead of silently meaning 'user'."""
+    return (root / ".es" / "project.md").is_file() and git_owner(root) == "agent"
 
 
 def check_project(root):
@@ -547,8 +557,6 @@ def make_branch(root, item_id, kind=None, title=None):
             return {"branch": current or None, "action": "none",
                     "message": f"No branch is named after {item_id}; its spec is here, so nothing changed."}
         raise Fail(f"No spec for {item_id} in any local branch.", "Write it with es-spec.")
-    if kind not in BRANCH_PREFIX:
-        raise Fail(f"--type must be one of: {', '.join(BRANCH_PREFIX)}.", "Give the type of the request.")
     words = slug(title or "").split("-")
     short = words[0]
     for word in words[1:6]:
@@ -571,16 +579,27 @@ def make_branch(root, item_id, kind=None, title=None):
     return {"branch": name, "action": "created", "from": start, "message": message}
 
 
-def make_commit(root, kind, item_id, message, files):
-    if git_owner(root) == "user":
-        return {"commit": None, "action": "none", "message": "Git belongs to the user; nothing was committed."}
-    message = (message or "").strip()
-    if kind not in COMMIT_TYPES:
-        raise Fail(f"--type must be one of: {', '.join(COMMIT_TYPES)}.", "Use a Conventional Commits type.")
-    if not message or "\n" in message:
-        raise Fail("--message must be one line of text.", "Say what changed.")
-    if not files:
-        raise Fail("No files to commit.", "Name each file you created, changed or deleted.")
+def make_commit(root, kind, item_id, message, files, footers=()):
+    owner = git_owner(root)
+    message, kind = (message or "").strip(), COMMIT_ALIASES.get(kind, kind)
+    if owner == "agent":
+        if kind not in COMMIT_TYPES:
+            raise Fail(f"--type must be one of: {', '.join(COMMIT_TYPES)}. Copy:\n  " + call("commit"))
+        if not message or "\n" in message or "co-authored-by" in message.lower():
+            raise Fail("--message is one line saying what changed; signatures go in --footer. Copy:\n  " + call("commit"))
+        if any(not FOOTER.match(f) for f in footers):
+            raise Fail('Each --footer is one line such as "Co-Authored-By: Name <mail>".')
+        if not files:
+            raise Fail("Name the files to commit. Copy:\n  " + call("commit"))
+    problems, pending = check_before_commit(root, item_id, files)
+    note = f" PENDING: {', '.join(pending)}." if pending else ""
+    if problems:
+        return {"commit": None, "action": "none", "errors": problems, "pending": pending,
+                "message": "\n".join(["Nothing was committed. Fix these and run it again:",
+                                      *[render(p) for p in problems]])}
+    if owner == "user":
+        return {"commit": None, "action": "none", "pending": pending,
+                "message": "Structure OK. Git belongs to the user; nothing was committed." + note}
     wanted, skipped = [], []
     for name in files:
         path = Path(name) if Path(name).is_absolute() else root / name
@@ -595,13 +614,16 @@ def make_commit(root, kind, item_id, message, files):
         raise Fail("None of these files exists or is tracked.", "Check the paths.")
     scope = f"({item_id.strip()})" if item_id else ""
     subject = f"{kind}{scope}: {message}"
-    for args in (("add", "-A", "--", *wanted), ("commit", "-m", subject, "--", *wanted)):
+    body = ["-m", "\n".join(footers)] if footers else []
+    for args in (("add", "-A", "--", *wanted), ("commit", "-m", subject, *body, "--", *wanted)):
         result = git(root, "--literal-pathspecs", *args)
         if result.returncode != 0:
             raise Fail("git refused: " + refused(result), "Nothing was committed. Tell the user; never skip hooks.")
     sha = git(root, "rev-parse", "--short", "HEAD").stdout.strip()
-    note = f" Ignored, never committed: {', '.join(skipped)}." if skipped else ""
-    return {"commit": sha, "action": "committed", "files": wanted, "message": f"{sha} {subject}{note}"}
+    if skipped:
+        note += f" Ignored, never committed: {', '.join(skipped)}."
+    return {"commit": sha, "action": "committed", "files": wanted, "pending": pending,
+            "message": f"{sha} {subject}{note}"}
 
 
 # ---------------------------------------------------------------- IDs and backlog
@@ -719,6 +741,11 @@ def context(command, names):
         valid.append(f"{command}: {', '.join(own)}")
     if extra:
         valid.append(f"topics: {', '.join(extra)}")
+    if command == "spec":
+        names = [SPEC_ALIASES.get(n, n) for n in names]
+    if command == "help" and names and all(n in ("commit", "start", "id", "check", "backlog") for n in names):
+        return "\n".join(call(n) for n in names)
+    names = [n for n in names if n != "git"]  # git rules live in SKILL.md
     unknown = [n for n in names if n not in own and n not in extra]
     missing = command != "help" and not any(n in own for n in names)
     if not names or unknown or missing:
@@ -726,7 +753,7 @@ def context(command, names):
             head = f"This skill does not carry '{command}'. Use the es-{command} skill."
         else:
             head = f"Unknown: {', '.join(unknown)}." if unknown else "Say what you need."
-        raise Fail("\n".join([head, *valid, DOUBT_ORDER]))
+        raise Fail("\n".join([head, *valid, f"Copy: {call(command)}", DOUBT_ORDER]))
     files = [] if command == "help" else [TEXTS / command / "base.md"]
     for name in dict.fromkeys(names):
         files.append(TEXTS / (command if name in own else "help") / f"{name}.md")
@@ -742,28 +769,34 @@ def new(root, args, options):
         text = template("project").replace("<project name>", root.name)
         return {"file": create(root, root / ".es" / "project.md", text)}
     if kind == "spec" and not rest:
-        item_id = options.get("id") or next_id(root, options.get("front") or "spc")
-        item_id = item_id.strip()
-        if "\n" in item_id:
-            raise Fail("The ID has a line break.", "Give the ID on one line.")
-        text = template("spec").replace("<ID>", item_id)
-        if options.get("title"):
-            text = text.replace("<title>", " ".join(options["title"].split()))
-        return {"id": item_id, "file": create(root, spec_dir(root, item_id) / "spec.md", text)}
-    if kind == "proofs" and len(rest) == 1:
-        require_spec(root, rest[0])
-        folder = spec_dir(root, rest[0])
-        doc, criteria = parse_spec(root, folder / "spec.md")
-        if not criteria:
-            raise Fail("The spec has no criteria with a code.", "Fix the spec first.", doc.name)
-        lines = "".join(f"- {name}: PENDING\n" for name in criteria)
-        text = template("proofs").replace("<ID>", rest[0]) + lines
-        return {"id": rest[0], "file": create(root, folder / "proofs.md", text), "criteria": list(criteria)}
+        return new_spec(root, options)
     if kind == "backlog" and len(rest) == 1:
         path = root / ".es" / "backlog" / f"{slug(rest[0])}.md"
         text = template("backlog").replace("<front>", " ".join(rest[0].split()))
         return {"file": create(root, path, text)}
-    raise Fail("Use: new project | spec | proofs <ID> | backlog <front>.")
+    raise Fail("Copy one of:\n  " + "\n  ".join(call(n) for n in ("new project", "new spec", "new backlog")))
+
+
+def new_spec(root, options):
+    """ID, branch (when git is the agent's) and file, in one call."""
+    kind = SPEC_ALIASES.get(options.get("type"), options.get("type"))
+    title = " ".join((options.get("title") or "").split())
+    if kind not in BRANCH_PREFIX or not title:
+        raise Fail("new spec needs --type and --title. Copy:\n  " + call("new spec"))
+    item_id = (options.get("id") or next_id(root, options.get("front") or "spc")).strip()
+    if "\n" in item_id:
+        raise Fail("The ID has a line break.", "Give the ID on one line.")
+    path = spec_dir(root, item_id) / "spec.md"
+    holding = with_spec(root, local_branches(root), item_id) if git_is_agents(root) else []
+    if path.is_file() or holding:
+        where = f" on branch {', '.join(holding)}" if holding else ""
+        raise Fail(f"{item_id} already has a spec{where}.", "Use another ID, or start it with es-code.")
+    branch = make_branch(root, item_id, kind, title) if git_is_agents(root) else None
+    text = template("spec").replace("<ID>", item_id).replace("<title>", title)
+    data = {"id": item_id, "file": create(root, path, text), "branch": branch and branch["branch"]}
+    data["message"] = (f"Created {data['file']} ({item_id})" +
+                       (f". {branch['message']}" if branch else "") + " Fill it in, then commit.")
+    return data
 
 
 def require_spec(root, item_id):
@@ -771,7 +804,39 @@ def require_spec(root, item_id):
         return
     holding = with_spec(root, local_branches(root), item_id)
     if holding:
-        raise Fail(f"The spec of {item_id} is on branch {', '.join(holding)}.", f"Run: es.py branch {item_id}")
+        raise Fail(f"The spec of {item_id} is on branch {', '.join(holding)}.",
+                   f"Run: python3 {sys.argv[0]} start {item_id}")
+
+
+def start(root, item_id):
+    """Everything es-code needs to begin: branch, checked spec and proof record."""
+    branch = None
+    if git_is_agents(root):
+        branch = make_branch(root, item_id)
+    folder = spec_dir(root, item_id)
+    if not (folder / "spec.md").is_file():
+        raise Fail(f"No spec for {item_id}" + (" in any local branch." if branch else " here."),
+                   "Write it with es-spec.")
+    doc, criteria = parse_spec(root, folder / "spec.md")
+    record = folder / "proofs.md"
+    if criteria and not record.is_file():
+        lines = "".join(f"- {name}: PENDING\n" for name in criteria)
+        create(root, record, template("proofs").replace("<ID>", item_id) + lines)
+    problems, pending = list(doc.problems), list(criteria)
+    if record.is_file():
+        parsed, pending = parse_proofs(root, record, criteria)
+        problems += parsed.problems
+    text = read(root, folder / "spec.md").strip()
+    used = [t for t in proof_types() if re.search(rf"(?i)\bC\d+\b\W*\[{re.escape(t)}\]", text)]
+    parts = [branch["message"] if branch else "Git belongs to the user.", f"--- {doc.name} ---\n{text}"]
+    if record.is_file():
+        parts.append(f"--- {rel(root, record)} ---\n{read(root, record).strip()}")
+    parts += [render(p) for p in problems]
+    if used:
+        parts.append(f"Next: python3 {sys.argv[0]} code {' '.join(used)} cleanup")
+    data = {"id": item_id, "branch": branch and branch["branch"], "spec": doc.name, "proofs": rel(root, record),
+            "criteria": list(criteria), "types": used, "pending": pending, "errors": problems}
+    return data, "\n\n".join(parts)
 
 
 def check(root, target):
@@ -814,19 +879,52 @@ def check(root, target):
     return data, "\n".join(lines)
 
 
+def check_before_commit(root, item_id, files):
+    """Structure of what this commit is about. PENDING is reported, not an error."""
+    folders, problems, pending = set(), [], []
+    if item_id:
+        folders.add(spec_dir(root, item_id))
+    for name in files:
+        path = Path(name) if Path(name).is_absolute() else root / name
+        if not path.is_file():
+            continue
+        parts = Path(rel(root, path)).parts
+        if parts == (".es", "project.md"):
+            problems += check_project(root)
+        elif parts[:2] == (".es", "specs") and len(parts) == 4:
+            folders.add(path.parent)
+        elif parts[:2] == (".es", "backlog"):
+            problems += check_backlog(root, path)
+    for folder in sorted(folders):
+        if not (folder / "spec.md").is_file():
+            continue
+        doc, criteria = parse_spec(root, folder / "spec.md")
+        problems += doc.problems
+        if (folder / "proofs.md").is_file():
+            record, left = parse_proofs(root, folder / "proofs.md", criteria)
+            problems += record.problems
+            pending += left
+    return problems, pending
+
+
 def run(argv):
-    args, options, as_json = [], {}, False
+    args, options, footers, as_json = [], {}, [], False
     rest = iter(argv)
     for arg in rest:
         if arg == "--json":
             as_json = True
-        elif arg.startswith("--") and arg[2:].split("=")[0] in ("root", "id", "front", "title", "type", "message"):
+        elif arg.startswith("--") and arg[2:].split("=")[0] in ("root", "id", "front", "title", "type",
+                                                               "message", "footer"):
             key, sep, value = arg[2:].partition("=")
-            options[key] = value if sep else next(rest, "")
+            value = value if sep else next(rest, "")
+            if key == "footer":
+                footers.append(value)
+            else:
+                options[key] = value
         else:
             args.append(arg)
-    if not args or args[0] in ("-h", "--help"):
-        print(USAGE)
+    if not args or "-h" in args or "--help" in args:
+        print("Calls:\n" + usage())
         return 0 if args else 2
     command, params = args[0], args[1:]
     try:
@@ -836,22 +934,23 @@ def run(argv):
         root = find_root(options.get("root"))
         if command == "new":
             data = new(root, params, options)
-            text = f"Created {data['file']}" + (f" ({data['id']})" if "id" in data else "")
+            text = data.pop("message", None) or f"Created {data['file']}. Fill it in, then commit."
+        elif command == "start" and len(params) == 1:
+            data, text = start(root, params[0])
         elif command == "id" and len(params) == 1:
             data = {"id": next_id(root, params[0])}
             text = data["id"]
         elif command == "check" and len(params) == 1:
             data, text = check(root, params[0])
-        elif command == "branch" and len(params) == 1:
-            data = make_branch(root, params[0], options.get("type"), options.get("title"))
-            text = data["message"]
         elif command == "commit":
-            data = make_commit(root, options.get("type"), options.get("id"), options.get("message"), params)
+            data = make_commit(root, options.get("type"), options.get("id"), options.get("message"), params, footers)
             text = data["message"]
         elif command == "backlog" and len(params) <= 1:
             data, text = backlog(root, params[0] if params else None)
+        elif command in CALLS:
+            raise Fail("Wrong arguments. Copy: " + call(command))
         else:
-            raise Fail(f"Unknown command or wrong arguments.\n{USAGE}")
+            raise Fail("Unknown command. Copy one of:\n" + usage())
     except (Fail, OSError) as error:
         item = error.item if isinstance(error, Fail) else {"message": str(error), "fix": ""}
         if as_json:

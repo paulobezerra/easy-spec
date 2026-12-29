@@ -9,7 +9,7 @@ SRC = ROOT / "src"
 
 SKILLS = {
     "es-init": [],
-    "es-spec": ["texts/spec", "texts/help/git.md"],
+    "es-spec": ["texts/spec"],
     "es-code": ["texts/code", "texts/help"],
 }
 

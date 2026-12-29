@@ -83,12 +83,15 @@ class Base(unittest.TestCase):
     def messages(self, data):
         return " | ".join(e["message"] for e in data["errors"])
 
+    def make_spec(self, *args, kind="new", title="Short links"):
+        return self.js("new", "spec", "--type", kind, "--title", title, *args)
+
 
 class Context(Base):
     def test_every_parameter_of_each_skill_answers(self):
         for skill, command in (("es-spec", "spec"), ("es-code", "code")):
             names = [p.stem for p in (REPO / "src/texts" / command).glob("*.md") if p.stem != "base"]
-            result = self.es(command, *names, "git", skill=skill)
+            result = self.es(command, *names, "git", skill=skill)  # "git" is accepted and ignored
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_unknown_or_missing_parameter_lists_options(self):
@@ -96,7 +99,19 @@ class Context(Base):
             result = self.es(*args)
             self.assertEqual(result.returncode, 2, args)
             self.assertIn("topics:", result.stderr)
+            self.assertIn("Copy: python3", result.stderr)
             self.assertIn("Never guess", result.stderr)
+
+    def test_help_and_wrong_calls_print_a_call_to_copy(self):
+        for args in (("--help",), ("new", "--help"), ("commit", "--help"), ("help", "commit")):
+            result = self.es(*args)
+            self.assertEqual(result.returncode, 0, args)
+            self.assertIn("es.py", result.stdout)
+        for args in (("start",), ("branch", "A-1"), ("new", "spec")):
+            self.assertIn("python3 ", self.es(*args).stderr, args)
+
+    def test_words_agents_used_are_accepted(self):
+        self.assertIn("## Bug", self.es("spec", "fix", skill="es-spec").stdout)
 
     def test_skill_without_the_texts_says_which_skill(self):
         self.assertIn("es-code", self.es("code", "unit", skill="es-spec").stderr)
@@ -116,12 +131,14 @@ class Files(Base):
         code, data = self.js("check", ".es/project.md")
         self.assertEqual(code, 1)
         self.assertIn("<agent or user>", self.messages(data))
-        self.es("new", "spec")
+        self.write(".es/project.md", PROJECT.format(git="user"))
+        self.make_spec()
         self.assertIn("<objective>", self.messages(self.js("check", "SPC-001")[1]))
 
     def test_spec_ids_take_the_next_free_number(self):
-        self.assertEqual(self.js("new", "spec")[1]["id"], "SPC-001")
-        self.assertEqual(self.js("new", "spec")[1]["id"], "SPC-002")
+        self.assertEqual(self.make_spec()[1]["id"], "SPC-001")
+        self.assertEqual(self.make_spec()[1]["id"], "SPC-002")
+        self.assertEqual(self.make_spec("--front", "Fundação")[1]["id"], "FUN-001")
 
     def test_front_prefix_looks_at_all_fronts_and_specs(self):
         self.write(".es/backlog/fundacao.md", "# B\n\n## Items\n\n### FUN-004 — a\n")
@@ -130,7 +147,7 @@ class Files(Base):
         self.assertEqual(self.js("id", "Funil")[1]["id"], "FUN-010")
 
     def test_source_id_is_kept_and_only_the_folder_is_adapted(self):
-        code, data = self.js("new", "spec", "--id", "PROJ/12")
+        code, data = self.make_spec("--id", "PROJ/12")
         self.assertEqual((data["id"], data["file"]), ("PROJ/12", ".es/specs/PROJ-12/spec.md"))
         self.assertIn("# PROJ/12", (self.root / data["file"]).read_text(encoding="utf-8"))
 
@@ -138,18 +155,21 @@ class Files(Base):
         with tempfile.TemporaryDirectory() as outside:
             (self.root / ".es").mkdir()
             os.symlink(outside, self.root / ".es/specs")
-            code, data = self.js("new", "spec", "--id", "A-1")
+            code, data = self.make_spec("--id", "A-1")
             self.assertEqual(code, 1)
             self.assertEqual(os.listdir(outside), [])
             (self.root / ".es/specs").unlink()
-        self.assertEqual(self.js("new", "spec", "--id", "../../x")[1]["file"], ".es/specs/x/spec.md")
+        self.assertEqual(self.make_spec("--id", "../../x")[1]["file"], ".es/specs/x/spec.md")
 
-    def test_new_proofs_lists_every_criterion_as_pending(self):
+    def test_start_creates_the_record_and_shows_the_spec(self):
+        self.write(".es/project.md", PROJECT.format(git="user"))
         self.spec()
-        code, data = self.js("new", "proofs", "SPC-001")
-        self.assertEqual(data["criteria"], ["C01", "C02"])
-        code, data = self.js("check", "SPC-001")
-        self.assertEqual((code, data["pending"]), (0, ["C01", "C02"]))
+        code, data = self.js("start", "SPC-001")
+        self.assertEqual((code, data["criteria"], data["types"]), (0, ["C01", "C02"], ["api", "unit"]))
+        self.proofs("- C01: command true -> 0", "- C02: PENDING")
+        shown = self.es("start", "SPC-001").stdout
+        for expected in ("## Acceptance criteria", "- C01: command true", "code api unit cleanup"):
+            self.assertIn(expected, shown)
 
 
 class Check(Base):
@@ -302,7 +322,7 @@ class Git(Base):
         return self.git("branch", "--show-current")
 
     def make(self, item_id="SPC-001", kind="new", title="Short links"):
-        return self.js("branch", item_id, "--type", kind, "--title", title)
+        return self.make_spec("--id", item_id, kind=kind, title=title)
 
     def spec_on_branch(self, item_id, title="x"):
         """What es-spec leaves behind: a committed spec on its own branch, and main checked out."""
@@ -322,39 +342,64 @@ class Git(Base):
                 ("A-5", "no-code", "chore/A-5-expirar-links-apos-30-dias"),
                 ("A-6", "refactor", "refactor/A-6-expirar-links-apos-30-dias")):
             data = self.make(item_id, kind, "Expirar links após 30 dias!")[1]
-            self.assertEqual((data["action"], data["branch"]), ("created", expected))
+            self.assertEqual(data["branch"], expected)
+            self.git("add", ".es")
+            self.git("commit", "-qm", item_id)
         long_title = self.make("B-1", title="um título muito comprido que não cabe inteiro no nome da branch")[1]
         self.assertLessEqual(len(long_title["branch"].split("B-1-")[1]), 40)
-        self.assertEqual(self.make("B-2", kind="nope")[0], 1)
+        self.assertEqual(self.make("B-2", kind="fix")[1]["branch"], "bugfix/B-2-short-links")
 
     def test_switches_by_id_whatever_the_rest_of_the_name(self):
         self.repo()
         self.spec_on_branch("FUN-10", "ten")
         self.spec_on_branch("FUN-1", "one")
-        code, data = self.js("branch", "FUN-1")
-        self.assertEqual((code, data["action"], data["branch"]), (0, "switched", "feature/FUN-1-one"))
-        self.assertTrue((self.root / ".es/specs/FUN-1/spec.md").is_file())
+        code, data = self.js("start", "FUN-1")
+        self.assertEqual((code, data["branch"]), (0, "feature/FUN-1-one"))
+        (self.root / ".es/specs/FUN-1/proofs.md").unlink()
         self.git("switch", "-q", "main")
         self.git("branch", "-m", "feature/FUN-1-one", "fix/FUN-1-renamed")
-        self.assertEqual(self.js("branch", "FUN-1")[1]["branch"], "fix/FUN-1-renamed")
+        self.assertEqual(self.js("start", "FUN-1")[1]["branch"], "fix/FUN-1-renamed")
 
-    def test_without_type_nothing_is_created(self):
+    def test_start_creates_no_branch(self):
         self.repo()
-        code, data = self.js("branch", "A-1")
+        code, data = self.js("start", "A-1")
         self.assertEqual(code, 1)
         self.assertIn("No spec for A-1 in any local branch", self.messages(data))
         self.spec("A-1")
-        code, data = self.js("branch", "A-1")
-        self.assertEqual((code, data["action"]), (0, "none"))
+        self.assertEqual(self.js("start", "A-1")[0], 0)
         self.assertEqual(self.git("branch", "--format=%(refname:short)"), "main")
+
+    def test_new_spec_needs_type_and_title(self):
+        self.repo()
+        for args in (("--title", "t"), ("--type", "new"), ("--type", "nope", "--title", "t")):
+            self.assertEqual(self.js("new", "spec", *args)[0], 1, args)
+        self.assertEqual(self.git("branch", "--format=%(refname:short)"), "main")
+
+    def test_new_spec_never_switches_to_an_existing_one(self):
+        self.repo()
+        self.spec_on_branch("A-1")
+        code, data = self.make("A-1")
+        self.assertEqual((code, self.current()), (1, "main"))
+        self.assertIn("already has a spec", self.messages(data))
+
+    def test_invalid_git_setting_stops_new_spec(self):
+        self.repo(owner="<agent or user>")
+        code, data = self.make("A-1")
+        self.assertEqual(code, 1)
+        self.assertIn("agent or user", self.messages(data))
+        self.assertFalse((self.root / ".es/specs/A-1").exists())
+
+    def test_no_branch_or_file_when_branching_fails(self):
+        self.repo(commit=False)
+        self.assertEqual(self.make("A-1")[0], 1)
+        self.assertFalse((self.root / ".es/specs/A-1").exists())
 
     def test_missing_spec_points_to_the_branch_that_has_it(self):
         self.repo()
         self.spec_on_branch("A-1")
-        for command in (("check", "A-1"), ("new", "proofs", "A-1")):
-            code, data = self.js(*command)
-            self.assertIn("is on branch feature/A-1-x", self.messages(data))
-            self.assertIn("es.py branch A-1", data["errors"][0]["fix"])
+        code, data = self.js("check", "A-1")
+        self.assertIn("is on branch feature/A-1-x", self.messages(data))
+        self.assertIn("es.py start A-1", data["errors"][0]["fix"])
 
     def test_branch_starts_from_local_base_not_origin(self):
         self.repo(commit=False)
@@ -366,21 +411,18 @@ class Git(Base):
         self.git("commit", "-qm", "init, not pushed")
         self.write("app.txt", "edited\n")
         code, data = self.make()
-        self.assertEqual((code, data["action"], data["from"]), (0, "created", "main"))
+        self.assertEqual((code, data["branch"]), (0, "feature/SPC-001-short-links"))
         self.assertTrue((self.root / ".es/project.md").is_file())
         self.assertEqual((self.root / "app.txt").read_text(), "edited\n")
-        self.git("switch", "-q", "main")
-        self.assertEqual(self.make()[1]["action"], "switched")
         self.assertEqual(self.current(), "feature/SPC-001-short-links")
 
-    def test_falls_back_to_the_current_branch_and_says_so(self):
+    def test_falls_back_to_the_current_branch(self):
         self.repo(commit=False)
         self.git("switch", "-qc", "work")
         self.git("add", ".es")
         self.git("commit", "-qm", "init")
-        code, data = self.make("A-1")
-        self.assertEqual((code, data["from"]), (0, "work"))
-        self.assertIn("current branch (work)", data["message"])
+        self.assertEqual(self.make("A-1")[0], 0)
+        self.assertEqual(self.current(), "feature/A-1-short-links")
 
     def test_stops_when_neither_has_the_project_file(self):
         self.repo(commit=False)
@@ -389,25 +431,26 @@ class Git(Base):
 
     def test_git_refusal_is_shown_and_nothing_changes(self):
         self.repo()
-        self.make("A-1")
+        self.spec_on_branch("A-1")
+        self.git("switch", "-q", "feature/A-1-x")
         self.write("app.txt", "on branch\n")
         self.git("commit", "-qam", "change")
         self.git("switch", "-q", "main")
         self.write("app.txt", "mine\n")
-        code, data = self.js("branch", "A-1")
+        code, data = self.js("start", "A-1")
         self.assertEqual(code, 1)
         self.assertIn("git refused", self.messages(data))
         self.assertEqual((self.current(), (self.root / "app.txt").read_text()), ("main", "mine\n"))
 
-    def test_user_git_is_never_touched(self):
+    def test_user_git_is_never_touched_and_calls_still_work(self):
         self.repo(owner="user")
-        self.write("new.txt", "x")
         head = self.git("rev-parse", "HEAD")
-        for args in (("branch", "A-1"), ("branch", "A-1", "--type", "new", "--title", "t"),
-                     ("commit", "--type", "feat", "--message", "m", "new.txt")):
-            code, data = self.js(*args)
-            self.assertEqual((code, data["action"]), (0, "none"), args)
-            self.assertIn("Git belongs to the user", data["message"])
+        self.assertIsNone(self.make("A-1")[1]["branch"])
+        self.spec("A-1")
+        self.assertEqual(self.js("start", "A-1")[0], 0)
+        code, data = self.js("commit", "--type", "feat", "--id", "A-1", "--message", "m",
+                             ".es/specs/A-1/spec.md")
+        self.assertEqual((code, data["action"], data["pending"]), (0, "none", ["C01", "C02"]))
         self.assertEqual(self.git("branch", "--format=%(refname:short)"), "main")
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
 
@@ -426,7 +469,29 @@ class Git(Base):
         self.write("b.txt", "b")
         self.commit("b.txt", kind="chore", item_id=None, message="set up easy-spec")
         self.assertEqual(self.git("log", "-1", "--format=%s"), "chore: set up easy-spec")
-        self.assertEqual(self.commit("b.txt", kind="feature")[0], 1)
+        self.assertEqual(self.commit("b.txt", kind="nope")[0], 1)
+
+    def test_commit_checks_the_structure_first(self):
+        self.repo()
+        self.spec("A-1", SPEC.format(id="A-1").replace("1. T01", "1. T09"))
+        head = self.git("rev-parse", "HEAD")
+        code, data = self.commit(".es/specs/A-1/spec.md", item_id="A-1")
+        self.assertEqual(code, 1)
+        self.assertIn("T09", self.messages(data))
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.spec("A-1")
+        self.proofs("- C01: command true -> 0", "- C02: PENDING, x", item_id="A-1")
+        code, data = self.commit(".es/specs/A-1/spec.md", ".es/specs/A-1/proofs.md", item_id="A-1")
+        self.assertEqual((code, data["pending"]), (0, ["C02"]))
+
+    def test_signature_goes_in_the_footer(self):
+        self.repo()
+        self.write("a.txt", "a")
+        line = "Co-Authored-By: A Model <noreply@example.com>"
+        self.assertEqual(self.commit("a.txt", message=f"x {line}")[0], 1)
+        code = self.js("commit", "--type", "fix", "--message", "x", "--footer", line, "a.txt")[0]
+        self.assertEqual(code, 0)
+        self.assertEqual(self.git("log", "-1", "--format=%s|%b").strip(), f"fix: x|{line}")
 
     def test_commit_takes_only_the_named_files(self):
         self.repo()

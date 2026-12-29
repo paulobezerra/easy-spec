@@ -5,11 +5,15 @@ description: Write a short spec with testable acceptance criteria, tasks and wav
 
 # es-spec
 
-Tool: `python3 <this skill's folder>/scripts/es.py`, run from the project root.
+Tool: `python3 <this skill's folder>/scripts/es.py`, from the project root. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
 
-1. Read `.es/project.md`. If `.es/project.md` is missing, ask the user whether you may run es-init now. With a yes, run it and then continue this request. If the es-init skill is not installed, show `npx skills add paulobezerra/easy-spec --skill es-init`.
-2. Read the request (a backlog item is in `.es/backlog/`) and decide its types: `new`, `improvement`, `bug`, `refactor`, `no-code`, or `general` when none fits.
-3. Ask for everything in one call, adding `git` when `git: agent`, and follow what it returns:
-   `es.py spec <type>... [git]`
+1. Read `.es/project.md` and the request (a backlog item is in `.es/backlog/`). If `.es/project.md` is missing, ask the user whether you may run es-init now. With a yes, run it and then continue this request. If es-init is not installed, show `npx skills add paulobezerra/easy-spec --skill es-init`.
+2. Get the rules, naming every type that applies (`new`, `improvement`, `bug`, `refactor`, `no-code`, or `general` when none fits), and follow them:
+   `python3 <folder>/scripts/es.py spec bug`
+3. Only after the user answered your questions, create the spec (ID, branch and file at once). `--id` for an ID from the source, `--front` for a backlog front, neither otherwise:
+   `python3 <folder>/scripts/es.py new spec --type bug --title "Cap late fees per customer"`
+4. Fill the file it prints.
+5. Commit, with the ID and file it printed:
+   `python3 <folder>/scripts/es.py commit --type docs --id SPC-001 --message "add spec" .es/specs/SPC-001/spec.md`
 
-Ask for more only if something is missing: `es.py help <topic>`. `new`, `id`, `check`, `branch`, `commit` and `backlog` accept `--json`.
+With `git: agent`, git changes only through these calls (reading with `status`, `diff`, `log` is free). With `git: user`, the same calls work and touch nothing in git. If your environment asks for a commit signature, pass it as `--footer "Co-Authored-By: ..."`, never inside `--message`.
