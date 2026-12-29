@@ -25,11 +25,11 @@ true
 none
 """
 
-KEYS = ("GIT", "BASE_BRANCH", "VERIFY_ON_COMMIT", "VERIFY_DOCS", "ARTIFACT_LANGUAGE")
+KEYS = ("GIT", "BASE_BRANCH", "VERIFY_DOCS", "ARTIFACT_LANGUAGE")
 
 
 def config(**values):
-    merged = {"GIT": "user", "BASE_BRANCH": "main", "VERIFY_ON_COMMIT": "no", "VERIFY_DOCS": "no",
+    merged = {"GIT": "user", "BASE_BRANCH": "main", "VERIFY_DOCS": "no",
               "ARTIFACT_LANGUAGE": "en", **values}
     return "".join(f"{key}={merged[key]}\n" for key in KEYS)
 
@@ -96,14 +96,16 @@ class Base(unittest.TestCase):
 
 
 class Config(Base):
-    ARGS = ("GIT=agent", "BASE_BRANCH=main", "VERIFY_ON_COMMIT=no", "VERIFY_DOCS=no", "ARTIFACT_LANGUAGE=en")
+    ARGS = ("GIT=agent", "BASE_BRANCH=main", "VERIFY_DOCS=no", "ARTIFACT_LANGUAGE=en")
 
     def stored(self):
         return (self.root / ".es/config.env").read_text(encoding="utf-8")
 
-    def test_config_creates_the_five_lines_in_order(self):
+    def test_config_creates_the_five_lines_in_order(self):  # four now; SPC-001's proof cites this name
         self.assertEqual(self.es("config", *self.ARGS).returncode, 0)
         self.assertEqual(self.stored(), "".join(f"{line}\n" for line in self.ARGS))
+        self.assertEqual(self.es("check", ".es/config.env").returncode, 0)
+        self.assertEqual(self.es("new", "project").returncode, 0)
 
     def test_config_changes_one_line_and_shows_the_values(self):
         self.es("config", *self.ARGS)
@@ -127,7 +129,7 @@ class Config(Base):
             self.assertEqual(result.returncode, 1, extra)
             self.assertIn(expected, result.stderr, extra)
             self.assertFalse((self.root / ".es/config.env").exists(), extra)
-        result = self.es("config", *self.ARGS[:4])
+        result = self.es("config", *self.ARGS[:3])
         self.assertEqual(result.returncode, 1)
         self.assertIn("Missing key ARTIFACT_LANGUAGE (en or pt-BR)", result.stderr)
         self.assertFalse((self.root / ".es/config.env").exists())
@@ -145,7 +147,7 @@ class Config(Base):
         found = [(e["line"], e["message"].split(".")[0]) for e in data["errors"]]
         self.assertEqual(found, [(1, "GIT must be agent or user"), (2, "Line is not KEY=value"),
                                  (3, "Unknown key TOKEN"), (5, "Key VERIFY_DOCS is repeated"),
-                                 (6, "Line is not KEY=value"), (1, "Missing key VERIFY_ON_COMMIT (yes or no)")])
+                                 (6, "Line is not KEY=value")])
         for error in data["errors"]:
             self.assertEqual(error["file"], ".es/config.env")
             self.assertIn("es.py config ", error["fix"])
@@ -824,6 +826,306 @@ class TitledFolders(Base):
         code, data = self.make_spec("--id", "FUN", title="Own")
         self.assertEqual((code, data["branch"], data["file"]),
                          (0, "feature/FUN-own", ".es/specs/FUN-own/spec.md"), data)
+
+
+class Verify(Base):
+    """es-verify: scope, proofs, documents and the next step, as `verify`, `doc`, `check` and `commit` see them."""
+
+    git, identify, repo, current = Git.git, Git.identify, Git.repo, Git.current
+
+    def commit(self, message, date=None):
+        self.git("add", "-A")
+        if date:
+            os.environ["GIT_COMMITTER_DATE"] = os.environ["GIT_AUTHOR_DATE"] = f"2026-01-{date:02d}T00:00:00Z"
+            self.addCleanup(os.environ.pop, "GIT_COMMITTER_DATE", None)
+            self.addCleanup(os.environ.pop, "GIT_AUTHOR_DATE", None)
+        self.git("commit", "-qm", message)
+
+    def document(self, name, ids, title, files=""):
+        lines = (f"Specs: {ids}\n" if ids else "") + (f"Files: {files}\n" if files else "")
+        return self.write(f"docs/{name}.md", f"# {title}\n\n{lines}\nText of {title}.\n")
+
+    def verify(self, *args):
+        code, data = self.js("verify", *args)
+        self.assertNotIn("Unknown command", str(data))
+        return code, data, self.es("verify", *args).stdout
+
+    def state(self):
+        return self.git("status", "--porcelain", "-uall"), self.git("rev-parse", "HEAD"), self.current()
+
+    def test_branch_scope_is_what_changed_and_base_is_the_whole_project(self):
+        for owner in ("agent", "user"):
+            with self.subTest(owner):
+                self.setUp()
+                self.repo(owner, VERIFY_DOCS="yes")
+                self.spec("SPC-001")
+                self.write("old.py", "one\n")
+                self.write("free.py", "one\n")
+                self.write("other.py", "one\n")
+                self.commit("feat(SPC-001): old")
+                self.document("old", "SPC-001", "Old behaviour", "old.py")
+                self.document("free", "", "Free behaviour", "free.py")
+                self.document("untouched", "", "Untouched", "other.py")
+                self.commit("docs: old")
+                self.git("switch", "-qc", "feature/SPC-002-new")
+                self.spec("SPC-002")
+                self.write("committed.py", "x\n")
+                self.commit("feat(SPC-002): new")
+                self.write("old.py", "two\n")
+                self.write("free.py", "two\n")
+                self.write("untracked.py", "x\n")
+                before = self.state()
+                code, data, out = self.verify()
+                self.assertEqual(data["changed"], [".es/specs/SPC-002/spec.md", "committed.py", "free.py",
+                                                   "old.py", "untracked.py"])
+                self.assertEqual([s["id"] for s in data["specs"]], ["SPC-002"])
+                self.assertEqual(data["documents"], [])
+                self.assertEqual(data["stale"], [{"file": "docs/free.md", "title": "Free behaviour"},
+                                                 {"file": "docs/old.md", "title": "Old behaviour"}])
+                self.assertIsNone(data["uncovered"])
+                self.assertIn("docs/old.md — Old behaviour", out)
+                self.assertNotIn("Text of Old", out)
+                self.assertIn("Files: src/fees.py, tests/test_fees.py", out)  # the rules keep file names
+                self.assertNotIn("docs/untouched.md", out)
+                self.assertEqual(self.state(), before)
+                self.git("stash", "-q", "-u")
+                self.git("switch", "-q", "main")
+                self.spec("SPC-003")
+                self.write("loose.py", "x\n")
+                before = self.state()
+                code, data, out = self.verify()
+                self.assertIn("the whole project", out)
+                self.assertEqual(sorted(s["id"] for s in data["specs"]), ["SPC-001", "SPC-003"])
+                self.assertEqual(data["uncovered"], ["app.txt"])
+                self.assertEqual(self.state(), before)
+                self.assertEqual(self.es("doc", "docs/free.md", "app.txt").returncode, 0)
+                self.assertEqual(self.verify()[1]["uncovered"], [])
+                self.write(".es/config.env", config(GIT=owner, VERIFY_DOCS="no"))
+                code, data, out = self.verify()
+                self.assertIsNone(data["uncovered"])
+                self.assertNotIn("no document covers ---", out)
+
+    def test_uncovered_files_without_git(self):
+        self.project(VERIFY_DOCS="yes")
+        code, data = self.js("verify")
+        self.assertEqual((code, data["uncovered"]), (0, None))
+        self.assertIn("not a git repository", self.es("verify").stdout)
+
+    def test_documented_specs_from_newest_to_oldest(self):
+        self.repo("user", VERIFY_DOCS="yes")
+        for day, item_id in ((1, "SPC-002"), (2, "SPC-003"), (3, "SPC-001")):
+            self.spec(item_id)
+            self.commit(f"docs({item_id}): add spec", date=day)
+        self.spec("SPC-004")
+        self.document("links", "SPC-002", "Links")
+        data = self.verify()[1]
+        self.assertEqual([(s["id"], s["documented"]) for s in data["specs"]],
+                         [("SPC-004", False), ("SPC-001", False), ("SPC-003", False), ("SPC-002", True)])
+        self.assertEqual(data["documents"], [{"file": "docs/links.md", "title": "Links"}])
+        self.assertEqual([len(s["criteria"]) for s in data["specs"]], [2, 2, 2, 0])
+        self.write(".es/config.env", config(VERIFY_DOCS="no"))
+        code, data, out = self.verify()
+        self.assertEqual([s["id"] for s in data["specs"]], ["SPC-004", "SPC-001", "SPC-003", "SPC-002"])
+        self.assertEqual([s["documented"] for s in data["specs"]], [False, False, False, True])
+        self.assertEqual([len(s["criteria"]) for s in data["specs"]], [2, 2, 2, 2])
+        self.assertEqual((data["documents"], data["stale"]), ([], []))
+        self.assertNotIn("docs/links.md", out)
+
+    def test_doc_creates_and_adds_to_the_lines(self):
+        self.repo()
+        for item_id in ("SPC-001", "SPC-002"):
+            self.spec(item_id)
+        self.write("src/a.py", "x\n")
+        path = self.root / "docs/links.md"
+        self.assertEqual(self.es("doc", "docs/links.md", "SPC-001").returncode, 0)
+        self.assertEqual(path.read_text(encoding="utf-8"), "Specs: SPC-001\n")
+        path.write_bytes(b"# Links\r\n\r\nSpecs: SPC-001\r\n\r\nSpecs are short.\r\n")
+        self.assertEqual(self.es("doc", "docs/links.md", "SPC-002", "src/a.py").returncode, 0)
+        self.assertEqual(path.read_bytes(), b"# Links\r\n\r\nSpecs: SPC-001, SPC-002\r\nFiles: src/a.py\r\n"
+                                            b"\r\nSpecs are short.\r\n")
+        other = self.write("docs/old.md", "# Old\n\nText.\nMore.\n")
+        self.assertEqual(self.es("doc", "docs/old.md", "SPC-001", "src/a.py").returncode, 0)
+        self.assertEqual(other.read_text(encoding="utf-8"),
+                         "# Old\n\nSpecs: SPC-001\nFiles: src/a.py\n\nText.\nMore.\n")
+        self.assertEqual(self.es("doc", "docs/new.md", "./src/a.py").returncode, 0)
+        self.assertEqual((self.root / "docs/new.md").read_text(encoding="utf-8"), "Files: src/a.py\n")
+        self.assertEqual(self.es("check", "docs/new.md").returncode, 0)
+
+        for args in (("notes.md", "SPC-001"), ("docs/../notes.md", "SPC-001"), ("docs/other.md", "SPC-009"),
+                     ("docs/other.md", "src/none.py"), ("docs/links.md", "src/a.py", "SPC-009"), ("docs/other.md",)):
+            before = path.read_bytes()
+            self.assertEqual(self.es("doc", *args).returncode, 1, args)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertFalse((self.root / "notes.md").exists())
+            self.assertFalse((self.root / "docs/other.md").exists())
+
+    def test_bad_lines_and_removed_files_stop_check_and_commit(self):
+        self.repo()
+        self.spec("SPC-001")
+        self.write("a.py", "x\n")
+        self.write("b.py", "x\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "start files")
+        head = self.git("rev-parse", "HEAD")
+
+        def refused(text, line):
+            self.write("docs/links.md", f"# Links\n\n{text}")
+            code, data = self.js("check", "docs/links.md")
+            self.assertEqual(code, 1, text)
+            error = data["errors"][0]
+            self.assertEqual((error["file"], error["line"]), ("docs/links.md", line), data)
+            self.assertTrue(error["fix"])
+            code, data = self.js("commit", "--type", "docs", "--message", "m", "docs/links.md")
+            self.assertEqual((code, data["commit"]), (1, None), text)
+            self.assertEqual(self.git("rev-parse", "HEAD"), head)
+
+        for label, one, two in (("Specs", "SPC-001", "SPC-002"), ("Files", "a.py", "b.py")):
+            refused(f"{label}:\n", 3)
+            refused(f"{label}: {one}\n{label}: {two}\n", 4)
+            refused(f"{label}: {one}, {one}\n", 3)
+
+        (self.root / "b.py").unlink()
+        refused("Files: a.py, b.py\n", 3)
+        code, data = self.js("verify")
+        self.assertNotIn("docs/links.md", [e["file"] for e in data["errors"]])  # docs are not used
+        self.write(".es/config.env", config(GIT="agent", VERIFY_DOCS="yes"))
+        code, data = self.js("verify")
+        self.assertIn(("docs/links.md", 3), [(e["file"], e["line"]) for e in data["errors"]])
+        self.assertEqual(self.es("doc", "docs/links.md").returncode, 0)
+        self.assertEqual((self.root / "docs/links.md").read_text(encoding="utf-8"), "# Links\n\nFiles: a.py\n")
+        self.assertEqual(self.js("check", "docs/links.md")[0], 0)
+        self.assertEqual(self.js("commit", "--type", "docs", "--message", "m", "docs/links.md")[0], 0)
+
+        self.write("docs/links.md", "# Links\n\nSpecs: GONE-7\nFiles: b.py\n\nText.\n")
+        self.assertEqual(self.es("doc", "docs/links.md").returncode, 0)
+        self.assertEqual((self.root / "docs/links.md").read_text(encoding="utf-8"),
+                         "# Links\n\nSpecs: GONE-7\n\nText.\n")
+        self.assertEqual(self.js("check", "docs/links.md")[0], 0)
+        self.assertEqual(self.js("commit", "--type", "docs", "--message", "m", "docs/links.md")[0], 0)
+
+    def proof_project(self, *proofs, item_id="FUN-1", types=("unit", "api")):
+        text = SPEC.format(id=item_id).replace("C01 [api]", f"C01 [{types[0]}]").replace("C02 [unit]", f"C02 [{types[1]}]")
+        self.spec(item_id, text)
+        self.proofs(*proofs, item_id=item_id)
+
+    def test_one_spec_with_its_proofs_files_and_documents(self):
+        self.repo(VERIFY_DOCS="yes")
+        self.write("app.py", "x\n")
+        self.write("shared.py", "x\n")
+        self.commit("feat(OLD-1): shared")
+        self.document("shared", "OLD-1", "Shared", "shared.py")
+        self.document("mine", "FUN-1", "Mine")
+        self.commit("docs: documents")
+        self.git("switch", "-qc", "feature/FUN-1-x")
+        self.write("tests/t.py", "import x\n\ndef test_a():\n    pass\n")
+        self.proof_project("- C01: tests/t.py - T.test_a", "- C02: tests/t.py::test_missing")
+        self.write("shared.py", "y\n")
+        self.commit("feat(FUN-1): mine")
+        self.write("ten.py", "x\n")
+        self.commit("feat(FUN-10): ten")
+        self.write("part.py", "x\n")
+        self.commit("feat(FUN-1-2): part")
+        self.spec("FUN-10")
+        self.write("loose.py", "x\n")
+
+        code, data, out = self.verify("FUN-1")
+        self.assertEqual(code, 0, data)  # a documented spec: its documents are compared, not its proofs
+        self.assertEqual([s["id"] for s in data["specs"]], ["FUN-1"])
+        self.assertEqual(data["documents"], [{"file": "docs/mine.md", "title": "Mine"}])
+        self.assertEqual(data["stale"], [{"file": "docs/shared.md", "title": "Shared"}])
+
+        (self.root / "docs/mine.md").unlink()
+        code, data, out = self.verify("FUN-1")
+        self.assertEqual(code, 1)
+        first, second = data["specs"][0]["criteria"]
+        self.assertEqual((first["code"], first["proof"], first["test"]),
+                         ("C01", "tests/t.py - T.test_a", ["tests/t.py:3"]))
+        self.assertIn("test_missing", self.messages(data))
+        self.assertEqual({(e["file"], e["line"]) for e in data["errors"]}, {(".es/specs/FUN-1/proofs.md", 4)})
+        self.assertEqual(data["specs"][0]["files"], ["loose.py", "shared.py", "tests/t.py"])
+        self.assertIn("tests/t.py:3", out)
+
+        self.proofs("- C01: command true -> 0", "- C02: PENDING", item_id="FUN-1")
+        data = self.verify("FUN-1")[1]
+        found = self.messages(data)
+        self.assertIn("C01 is [unit]", found)
+        self.assertIn("C02 is PENDING", found)
+
+        self.git("stash", "-q", "-u")
+        self.git("switch", "-q", "main")
+        data = self.verify("FUN-1")[1]
+        self.assertEqual(self.current(), "feature/FUN-1-x")
+        self.git("switch", "-q", "main")
+        data = self.js("verify", "FUN-1")[1]
+        self.assertEqual(data["specs"][0]["files"], ["shared.py", "tests/t.py"])
+
+        code, data = self.js("verify", "NO-1")
+        self.assertEqual(code, 1)
+        self.assertIn("No spec for NO-1", self.messages(data))
+
+    def test_files_on_the_base_and_none_at_all(self):
+        self.repo()
+        self.proof_project("- C01: command true", "- C02: command true", types=("command", "general"))
+        self.commit("docs: spec")
+        self.write("loose.py", "x\n")
+        code, data, out = self.verify("FUN-1")
+        self.assertEqual((code, data["errors"], data["specs"][0]["files"]), (0, [], []))
+        self.assertIn("search the code", out)
+        self.write("app.py", "x\n")
+        self.git("add", "app.py")
+        self.git("commit", "-qm", "fix(FUN-1): on the base")
+        self.assertEqual(self.verify("FUN-1")[1]["specs"][0]["files"], ["app.py"])
+
+    def test_proof_forms_by_type(self):
+        self.repo("user")
+        self.write("tests/t.py", "test('caps the fee, per customer')\n")
+        self.write("evals/one/prompt.txt", "x\n")
+        good = (("unit", "tests/t.py - caps the fee, per customer"), ("ui", "`tests/t.py` -> 1 passed"),
+                ("prompt-eval", "evals/one - sonnet, 3 runs"), ("command", "command make -> exit 0"),
+                ("general", "seen by hand"))
+        for kind, proof in good:
+            self.proof_project(f"- C01: {proof}", "- C02: command true", types=(kind, "command"))
+            self.assertEqual(self.verify("FUN-1")[1]["errors"], [], proof)
+        bad = (("migration", "evals/one"), ("integration", "ran it"), ("prompt-eval", "sonnet, 3 runs"),
+               ("command", "make -> exit 0"), ("unit", "tests/gone.py - x"))
+        for kind, proof in bad:
+            self.proof_project(f"- C01: {proof}", "- C02: command true", types=(kind, "command"))
+            code, data = self.js("verify", "FUN-1")
+            self.assertEqual((code, len(data["errors"]), data["errors"][0]["line"]), (1, 1, 3), (proof, data))
+
+    def test_next_step_after_each_commit(self):
+        self.repo()
+        self.spec()
+        self.proofs("- C01: command true", "- C02: command true")
+        data = self.js("commit", "--type", "feat", "--id", "SPC-001", "--message", "m",
+                       ".es/specs/SPC-001/spec.md", ".es/specs/SPC-001/proofs.md")[1]
+        first = data["message"].split("\nARTIFACT_LANGUAGE")[0]
+        self.assertTrue(first.endswith("Next step: es-verify SPC-001"), first)
+        self.spec("SPC-002")
+        data = self.js("commit", "--type", "docs", "--id", "SPC-002", "--message", "add spec",
+                       ".es/specs/SPC-002/spec.md")[1]
+        self.assertTrue(data["message"].split("\nARTIFACT_LANGUAGE")[0].endswith("Next step: es-code SPC-002"))
+
+    def test_commit_refuses_a_cited_test_that_is_not_in_the_file(self):
+        self.repo()
+        self.write("tests/t.py", "def test_a():\n    pass\n")
+        self.proof_project("- C01: tests/t.py - test_a", "- C02: tests/t.py::test_gone")
+        record = ".es/specs/FUN-1/proofs.md"
+        head = self.git("rev-parse", "HEAD")
+        for extra in ((), ("--id", "FUN-1")):
+            code, data = self.js("commit", "--type", "feat", "--message", "m", *extra, record, "tests/t.py")
+            self.assertEqual((code, data["commit"]), (1, None), extra)
+            self.assertEqual([(e["file"], e["line"]) for e in data["errors"]], [(record, 4)])
+            self.assertIn("test_gone", data["errors"][0]["message"])
+            self.assertTrue(data["errors"][0]["fix"])
+            self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.proofs("- C01: tests/t.py - test_a", "- C02: PENDING", item_id="FUN-1")
+        self.proof_project("- C01: tests/t.py - test_old", "- C02: command true", item_id="OLD-1")
+        self.assertEqual(self.js("commit", "--type", "feat", "--message", "m", record, "tests/t.py")[0], 0)
+        for item_id in ("FUN-1", "OLD-1"):
+            self.write(f"{item_id}.py", "x\n")
+            code, data = self.js("commit", "--type", "feat", "--id", item_id, "--message", "m", f"{item_id}.py")
+            self.assertEqual(code, 0, data)
 
 
 if __name__ == "__main__":
