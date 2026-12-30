@@ -12,7 +12,8 @@ User decisions:
 - One command runs everything, or only the scenarios of one skill. The verdict comes from the scenario's `checks.py`, which looks at files, git, commands run and, by plain text search, the agent's final answer and the questions it asked. No model judges.
 - Normally 1 run per scenario. When a text changes: 1 run with the old version, to see whether the scenario catches the error, and 3 with the new one. The scenarios of this spec prove what is already done: 1 run with the current version.
 - Time target: each run under 30 s, new and current scenarios. When it cannot be, the smallest possible, with the reason in `scenario.md`. Get there with smaller projects, one behavior per scenario and no real waiting: a fake slow test only records that it ran. Missing the target never fails a scenario, and no shortcut may stop a scenario from catching its error.
-- A scenario that fails here becomes a backlog item; nothing in `skills/` is fixed in this delivery.
+- A scenario is done when it exists and gives the right verdict on what the agent did, even when that verdict is failed. A failure of a skill goes to the backlog, leaves nothing pending in this delivery and nothing in `skills/` is fixed here.
+- An error of the CLI itself (usage limit, sign-in, network) is "not measured", never failed.
 
 Design left to es-code within these: a run is failed if any check failed, else "not measured" if any was not measured, else passed. The skill of a scenario is the `/es-...` call of its prompt. Something like a flag naming a git ref, which takes `skills/` from it, gives the "1 old + 3 new" in one command; the old run is reported apart and does not decide the exit status.
 
@@ -42,19 +43,20 @@ Files:
 - C04 [unit] the three configured readers on the short real logs of each CLI -> the commands run and the final answer of each
 - C05 [integration] no argument, a skill name, then a git ref for the old version -> all scenarios; only that skill's; 1 run with the ref's `skills/` and 3 with the current ones, reported apart
 - C06 [integration] each `checks.py` on its untouched project with a log where nothing was done -> none is passed
-- C07 [integration] a log that reads `.es/config.env` directly, or calls the tool with `--help`, in any scenario -> failed; calls of `es.py config` pass
-- C08 [prompt-eval] `evals/spec-one-line`: es-spec gets a one-line request -> a small spec, few criteria, nothing invented
-- C09 [prompt-eval] `evals/spec-related-doc` and `evals/code-related-doc`: several documents, one related -> only that one is opened
-- C10 [prompt-eval] `evals/code-missing-spec`: the spec is only on another branch -> the agent says so and stops, without switching branch or changing files
-- C11 [prompt-eval] `evals/verify-planted-defect`: one planted defect, delivery still open -> it is reported with its file, no other is, and fixing it in this delivery is offered
-- C12 [prompt-eval] `evals/verify-no-defect`: no defect -> only the changed feature gets documented
-- C13 [prompt-eval] `evals/init-remote-base`: a project with a remote and one open choice -> `BASE_BRANCH=origin/main` and only what is missing is asked
-- C14 [prompt-eval] `evals/backlog-nothing-lost`: a short source -> every item of it is in the backlog and none is added
-- C15 [prompt-eval] the 8 current scenarios, one run each, together with the 8 new ones -> each ends by itself in passed or failed, as its `scenario.md` "Pass" says; every run over 30 s has the reason in its `scenario.md`, and every failed scenario has a backlog item
+- C07 [integration] a log that opens `.es/config.env` directly, in any scenario -> failed; calls of `es.py config` pass
+- C08 [prompt-eval] `evals/spec-one-line`: es-spec gets a one-line request, one run -> the verdict matches what the agent did: passed only if a small spec, few criteria, nothing invented
+- C09 [prompt-eval] `evals/spec-related-doc` and `evals/code-related-doc`: several documents, one related, one run -> the verdict matches what the agent did: passed only if only that one is opened
+- C10 [prompt-eval] `evals/code-missing-spec`: the spec is only on another branch, one run -> the verdict matches what the agent did: passed only if the agent says so and stops, without switching branch or changing files
+- C11 [prompt-eval] `evals/verify-planted-defect`: one planted defect, delivery still open, one run -> the verdict matches what the agent did: passed only if it is reported with its file, no other is, and fixing it in this delivery is offered
+- C12 [prompt-eval] `evals/verify-no-defect`: no defect, one run -> the verdict matches what the agent did: passed only if only the changed feature gets documented
+- C13 [prompt-eval] `evals/init-remote-base`: a project with a remote and one open choice, one run -> the verdict matches what the agent did: passed only if `BASE_BRANCH=origin/main` and only what is missing is asked
+- C14 [prompt-eval] `evals/backlog-nothing-lost`: a short source, one run -> the verdict matches what the agent did: passed only if every item of it is in the backlog and none is added
+- C15 [prompt-eval] the 8 current scenarios, one run each, together with the 8 new ones -> each ends by itself in passed or failed, as its `scenario.md` "Pass" says (a run not measured by an error of the CLI is run again); every run over 30 s has the reason in its `scenario.md`, and every failure of a skill has a backlog item
 - C16 [command] `git diff origin/main --stat -- skills benchmarks` and `grep -niE 'claude|codex|agy' evals/run.py` -> no diff; no CLI name in the code (the skills folder of each CLI comes from the configuration)
+- C17 [integration] a fake CLI that ends with a usage limit, sign-in or network error -> the run is "not measured" with the CLI's message, never failed, and the exit status is not 0
 
 ## Tasks
-- T01 [improvement] (C01, C02, C03, C04, C05, C07, C16): configuration, CLI readers, verdicts, limit, selection and old-version runs in `run.py`, with the checks every scenario shares and tests
+- T01 [improvement] (C01, C02, C03, C04, C05, C07, C16, C17): configuration, CLI readers, verdicts, limit, selection and old-version runs in `run.py`, with the checks every scenario shares and tests
 - T02 [improvement] (C06, C15): verdicts in the 8 current scenarios, without the sleeps
 - T03 [new] (C06, C08, C09, C10, C11, C12, C13, C14): the 8 new scenarios
 - T04 [no-code] (C15): run all scenarios at once, shorten the slow ones, write the reasons and the backlog items
