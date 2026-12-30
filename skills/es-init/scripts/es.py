@@ -722,13 +722,6 @@ def delivery_branch(root, branch):
                               for o in specs_in(root, ref).values())
 
 
-def spec_prefix(root, ref, folder):
-    """The branch prefix for a spec read on a ref: that of its first task type."""
-    text = git(root, "show", f"{ref}:./.es/specs/{folder}/spec.md").stdout
-    kind = re.search(r"(?m)^\s*[-*]\s+.*?\bT\d+\b[^\[\n]*\[([a-z-]+)\]", text)
-    return BRANCH_PREFIX.get(kind.group(1) if kind else "general", "feature")
-
-
 def in_ref(root, ref, path):
     return git(root, "cat-file", "-e", f"{ref}:./{path}").returncode == 0
 
@@ -799,15 +792,7 @@ def make_branch(root, item_id, kind=None, title=None, source=None):
         action = "none" if name == current else "switched"
         return {"branch": name, "action": action, "message": f"On {name}."}
     if not kind and not title:
-        folder = spec_folder(root, item_id)
-        if not folder and remote_of(root, base):
-            ref = base_ref(root, base)
-            found = spec_folder(root, item_id, ref)
-            if found:
-                name = f"{spec_prefix(root, ref, found)}/{found}"
-                switch(root, "--no-track", "-c", name, ref)
-                return {"branch": name, "action": "created", "from": base, "message": f"Created {name} from {base}."}
-        if folder:
+        if spec_folder(root, item_id):
             return {"branch": current or None, "action": "none",
                     "message": f"No branch is named after {item_id}; its spec is here, so nothing changed."}
         raise Fail(f"No spec for {item_id} in any local branch.", "Write it with es-spec.")
@@ -817,12 +802,6 @@ def make_branch(root, item_id, kind=None, title=None, source=None):
     def ready(ref):
         return all(in_ref(root, ref, f) for f in needed)
 
-    lacking = ""  # why a remote base gave way to its local branch
-    local = local_base(root, base)
-    if local != base and local in local_branches(root) and not ready(base_ref(root, base)) \
-            and ready(f"refs/heads/{local}"):
-        lacking = f" the base branch '{base}' does not have {both} yet."
-        base = local
     heads = {base: base_ref(root, base)}
     if current and current != base:
         heads[current] = f"refs/heads/{current}"
@@ -840,8 +819,7 @@ def make_branch(root, item_id, kind=None, title=None, source=None):
             raise Fail(f"The current branch '{current}' is neither the base '{base}' nor a delivery's.",
                        f"Nothing was created. Ask the user whether the new branch starts from {base} or "
                        f"{current}, then run new spec again with --from <the one chosen>.")
-        start, head, message = base, heads[base], f"Created {name} from {base}." if not lacking else \
-            f"Created {name} from {base}:{lacking}"
+        start, head, message = base, heads[base], f"Created {name} from {base}."
     elif ready(here):
         start, head = current or "HEAD", here
         message = f"Created {name} from the current branch ({start}): the base branch '{base}' does not have {both}."

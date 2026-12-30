@@ -10,8 +10,6 @@ For whoever has a spec: `es-code <ID>` implements it and records a proof for eve
 ### Start
 `start <ID>` switches to the spec's branch (with `GIT=agent`), checks the spec and creates `proofs.md` beside it, every criterion `PENDING`. It prints the spec, the record, any structure problem, the order of work of its task types and the rules of its proof types. `help subagents` is asked only when a wave has parallel tasks.
 
-With a remote `BASE_BRANCH`, a spec that only it has (as last fetched: `start` does not fetch) gets its branch created from it, with no upstream, named after the spec's folder with the prefix of its first task type.
-
 It also names, with path and title, the documents in `docs/` whose `Files:` line covers a file the spec cites, directly or by a folder. Only existing files written by their path from the project root count, with or without backticks or a `:line` suffix. The agent opens, together with the spec's files, only those whose title relates to the spec, or none, as a shortcut to understand and find the code, without checking them against it. This does not depend on `VERIFY_DOCS`.
 
 ### Implementation
