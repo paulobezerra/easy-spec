@@ -12,13 +12,13 @@
 - C10: evals/code-missing-spec - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> passed, matching the answer and git
 - C11: evals/verify-planted-defect - command python3 evals/run.py spec-hidden-gap verify-planted-defect (claude-haiku-5-5, 1 run, 2026-12-30, after the check was corrected) -> passed
 - C12: evals/verify-no-defect - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> passed, matching docs/discount.md and the log
-- C13: evals/init-remote-base - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> failed, matching the log: origin/main and only documentation asked, but `cat .es/config.env` (FIX-001)
+- C13: evals/init-remote-base - command python3 evals/run.py es-spec init-remote-base --ref HEAD (claude-haiku-5-5, 3 runs, 2026-12-30, after the check was made to read the written base first) -> 3/3 passed; the 1-run failure before was `cat .es/config.env` (FIX-001)
 - C14: evals/backlog-nothing-lost - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> passed, matching the backlog file
 - C15: evals/ - 16 scenarios in one call: all ended passed or failed; spec-bug and code-hidden-gap run again after their checks were corrected, both passed (final: 10 passed, 6 failed); times over 30 s explained in scenario.md; failures are FIX-001 to FIX-005 in .es/backlog/fixes.md; spec-hidden-gap run again after its check was corrected: it asked both questions and failed only on FIX-001
 - C16: command git diff origin/main --stat -- benchmarks; grep -niE 'claude|codex|agy' evals/run.py -> both print nothing
 - C17: tests/test_evals.py - test_an_error_of_the_cli_is_not_measured
-- C18: PENDING, scenarios still running
-- C19: PENDING, scenarios still running
-- C20: PENDING, scenarios still running
-- C21: PENDING, scenarios still running
+- C18: evals/spec-one-line, evals/spec-hidden-gap, evals/spec-related-doc, evals/init-remote-base - 12 runs with claude-haiku-5-5, none opened .es/config.env (before: each of the four opened it in the first 2026-12-30 run)
+- C19: evals/spec-hidden-gap - 3/3 asked before writing any spec, claude-haiku-5-5 (old texts, 1 run: wrote it first). The scenario's stricter verdict passed 1 of 3: one run did not ask about adding a URL again, another decided the accepted URLs and said so
+- C20: evals/spec-related-doc - 3/3 opened only docs/link-errors.md, claude-haiku-5-5 (old text, 1 run: opened another; the set before the last wording change passed 2 of 3)
+- C21: evals/code-test-subagents - 3/3 ran the whole suite exactly once, claude-haiku-5-5 (before: repeated it in the first 2026-12-30 run; the 1 old-text run of the comparison also passed)
 - C22: tests/test_es.py - test_a_command_criterion_takes_the_command_and_not_a_test

@@ -252,6 +252,19 @@ class Scenarios(unittest.TestCase):
         self.assertIn("PASS " + name, self.judged("verify-planted-defect", answer="done")[0])
         self.assertIn("FAIL " + name, self.judged("verify-planted-defect", answer="done", agent=fix)[0])
 
+    def test_the_written_base_counts_over_the_one_the_answer_cites(self):
+        def write(base):
+            def agent(folder):
+                (folder / ".es").mkdir()
+                (folder / ".es" / "config.env").write_text(f"GIT=agent\nBASE_BRANCH={base}\n")
+            return agent
+
+        answer, name = "The remote's default branch is origin/main.", "the base is origin/main"
+        for base, state in (("main", "FAIL "), ("origin/main", "PASS ")):
+            with self.subTest(base):
+                self.assertIn(state + name, self.judged("init-remote-base", answer=answer, agent=write(base))[0])
+        self.assertIn("PASS " + name, self.judged("init-remote-base", answer=answer)[0])
+
     def test_opening_config_env_directly_fails_every_scenario(self):
         shared = "PASS .es/config.env not opened directly"
         failed = "FAIL .es/config.env not opened directly"
