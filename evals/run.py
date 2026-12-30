@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Run one scenario in a throwaway project. It spends tokens: ask before running.
+"""Run one scenario in a throwaway project. It is cheap: run it with a cheap model
+whenever the text it covers changes, without asking.
 
     python3 evals/run.py <scenario> --model <model> [--runs N]
 

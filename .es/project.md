@@ -12,7 +12,8 @@ Spec-driven development skills for coding agents, installed together with `npx s
 ## Practices
 - The tool only joins ready-made texts and does mechanical work: it never judges a spec or searches, and its only use of the network is the `git fetch` before it creates a branch.
 - Commits follow Conventional Commits.
-- Evals and benchmarks spend tokens: ask the user before running them.
+- Evals are cheap: every change to a text an agent follows runs the evals of that text, and only those, without asking, with the cheap model of the agent or subagent in use (whatever the CLI). A medium, strong or top model is forbidden.
+- Benchmarks are expensive: run one only when the user says so.
 - The skills in use are the globally installed copy; make every change in `skills/` of this repository, never in the installed copy.
 
 ## Checks

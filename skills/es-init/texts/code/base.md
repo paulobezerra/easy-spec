@@ -3,6 +3,12 @@
 ## Per task, in wave order
 Follow `start`'s order for its type: tests in one turn, code in one. In the task: one test or proof per criterion, values from spec. Last: clean up, all tests and Checks passing, and check the app with one command that starts it, waits, checks and stops it.
 
+## Test runs
+- While doing a task, run only that task's tests.
+- All tests and Checks run once, after the last change: not before the work, not between tasks.
+- If something fails, fix it and run again only what failed; what passed stays passed. Tests and a check in one command, only the check failed: run only the check.
+- A touch-up that changes no behavior repeats no slow test.
+
 ## Few turns
 Each turn rereads everything: read the files the spec's Context names in one command, limit commands that can hang, keep only summary and errors of long output.
 
