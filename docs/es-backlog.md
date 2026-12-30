@@ -1,6 +1,6 @@
 # es-backlog
 
-Specs: SPC-002
+Specs: SPC-002, SPC-004
 
 ## Purpose
 For whoever has requirements in a file, pasted text or something read through MCP: `es-backlog` turns them into backlog items, or lists where the items stand.

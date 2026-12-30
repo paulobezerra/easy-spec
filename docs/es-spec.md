@@ -1,6 +1,6 @@
 # es-spec
 
-Specs: EAS-001, EAS-006, SPC-003
+Specs: EAS-001, EAS-006, SPC-003, SPC-004
 
 ## Purpose
 For whoever wants to specify work before doing it: `es-spec` turns a request or a backlog item into a short spec with testable acceptance criteria, tasks and waves.
@@ -13,7 +13,7 @@ The agent reads `.es/project.md` and the request, gets the rules of the types th
 Types: `new`, `improvement`, `bug`, `refactor`, `no-code` (documentation, prompt, configuration) and `general`.
 
 ### Documents as a shortcut
-After the rules, `spec` lists every document under `docs/`, subfolders included, sorted by path: path, title (first `#` heading) and the entries of its `Files:` line, as far as it has them. One that cannot be read shows only its path. With no document, nothing is added.
+After the rules, `spec` lists every document under `docs/`, subfolders included, sorted by path: path, title (first `#` heading) and the entries of its `## Files` section, as far as it has them. One that cannot be read shows only its path. With no document, nothing is added.
 
 The agent picks by title the documents related to the request, opens only those, in one command, and starts from the files they list instead of searching the project. It cites no document by hand in the spec and does not check them against the code, which is the work of `es-verify` (see `es-verify.md`). The list does not depend on `VERIFY_DOCS`.
 

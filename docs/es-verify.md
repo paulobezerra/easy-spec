@@ -1,6 +1,6 @@
 # es-verify
 
-Specs: EAS-002, EAS-006
+Specs: EAS-002, EAS-006, SPC-004
 
 ## Purpose
 
