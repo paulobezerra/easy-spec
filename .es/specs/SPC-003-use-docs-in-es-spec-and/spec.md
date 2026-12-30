@@ -12,7 +12,7 @@ Make `es-spec` and `es-code` use the documents in `docs/` as a shortcut to under
 - The lists depend only on what is in `docs/`, not on `VERIFY_DOCS`, which is about writing documentation.
 - Neither step checks a document against the code: that is `es-verify`'s work, which does not change.
 - "Files cited in the spec" means paths from the project root anywhere in the spec, with or without backticks or a `:line` suffix. A bare file name such as `es.py` is not matched.
-- No proof run, by the user's decision (no eval): that the agent opens only the related documents, in one command, starts from the files they list, and cites no document by hand in the spec. Only the sentences that ask for it are proven.
+- No proof run, by the user's decision (no eval): that the agent opens only the related documents, in one command, starts from the files they list, and cites no document by hand in the spec; that in `es-code` it opens only the documents whose title relates to the spec, or none. Only the sentences that ask for it are proven.
 - Observed today: `spec improvement` prints the rules, the proof types and `ARTIFACT_LANGUAGE`, with no mention of `docs/`, which holds 8 documents. The 117 tests pass.
 
 ## Acceptance criteria
@@ -20,7 +20,7 @@ Make `es-spec` and `es-code` use the documents in `docs/` as a shortcut to under
 - C02 [integration] the list of C01 -> it comes with sentences telling the agent to pick by title the documents related to the request, open only those in one command, start from the files they list instead of searching the project, cite no document by hand in the spec and not check them against the code
 - C03 [integration] `spec improvement` with no `docs/` folder, or one with no document -> the same output as today
 - C04 [integration] `start <ID>` of a spec that cites a file a document lists, and another under a folder a document lists (`Files: src/`) -> the output names each of those documents once, with path and title, and no other document
-- C05 [integration] the documents of C04 in the output of `start` -> it says to read them together with the spec's files, as a shortcut to understand and find the code, without checking them against it
+- C05 [integration] the documents of C04 in the output of `start` -> it says to open, together with the spec's files, only those whose title relates to the spec, or none, as a shortcut to understand and find the code, without checking them against it
 - C06 [integration] `start <ID>` with no document, or none covering a cited file -> nothing about documents is printed
 
 ## Tasks
