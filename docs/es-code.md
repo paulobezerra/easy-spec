@@ -31,12 +31,12 @@ One line per criterion:
 | Command | `- C03: command npm run build -> exit 0` |
 | Not proven | `- C04: PENDING, reason` |
 
-`check <ID>` validates spec and record and lists what is pending.
+`check <ID>` validates spec and record and lists what is pending. It refuses a `command` criterion recorded with anything else, such as the test that runs the command; a `PENDING` one passes.
 
 ### Commit
 One commit for the whole spec, `<type>(<ID>): <message>`, with a Conventional Commits type and optional footers, only of the files named.
 
-- Nothing is committed when a file has structure problems, or when a record being committed cites a file or test that does not exist.
+- Nothing is committed when a file has structure problems, or when a record being committed cites a file or test that does not exist, or proves a `command` criterion without the command.
 - `PENDING` is reported, not refused.
 - With `GIT=user` the checks run and nothing is committed.
 

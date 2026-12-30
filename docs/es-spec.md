@@ -8,7 +8,7 @@ For whoever wants to specify work before doing it: `es-spec` turns a request or 
 ## Behavior
 
 ### Flow
-The agent reads `.es/project.md` and the request, gets the rules of the types that apply (`spec <type>...`), settles every doubt with the user, creates the spec (`new spec`), fills it in and commits it. It ends by naming `es-code <ID>`; there is no approval step.
+The agent reads `.es/project.md` and the request, gets the rules of the types that apply (`spec <type>...`), settles every doubt with the user (with a question open it creates nothing), creates the spec (`new spec`), fills it in and commits it. It ends by naming `es-code <ID>`; there is no approval step.
 
 Types: `new`, `improvement`, `bug`, `refactor`, `no-code` (documentation, prompt, configuration) and `general`.
 
