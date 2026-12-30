@@ -6,6 +6,7 @@ whenever the text it covers changes, without asking.
 
 A scenario has prompt.txt, project/, scenario.md and checks.py. With branch.txt and
 branch/, those files are committed on that branch, which is left checked out.
+The runs of one call go in parallel.
 Each run keeps the project, the transcript, answer.md and checks.txt. Judge the rest
 by reading, against "Pass" in scenario.md.
 """
@@ -18,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
@@ -111,6 +113,34 @@ def environment():
             if k == "CLAUDE_CONFIG_DIR" or not (k.startswith("CLAUDE") or k == "ANTHROPIC_MODEL")}
 
 
+def run(scenario, prompt, model, target):
+    folder = target / "project"
+    folder.mkdir(parents=True)
+    prepare(scenario, folder)
+    try:
+        done = subprocess.run(
+            ["claude", "-p", prompt, "--model", model, "--output-format", "stream-json", "--verbose",
+             "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "acceptEdits",
+             "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"],
+            cwd=folder, capture_output=True, text=True, timeout=1200, stdin=subprocess.DEVNULL,
+            env=environment())
+        output, errors, code = done.stdout, done.stderr, done.returncode
+    except subprocess.TimeoutExpired as cut:
+        output, errors, code = (cut.stdout or b"").decode("utf-8", "replace"), "cut at 1200 s", "cut"
+    (folder.parent / "transcript.jsonl").write_text(output, encoding="utf-8")
+    commands, result = read_transcript(output)
+    checks = [f"exit {code} {errors.strip()[-500:]}", *summary(commands, result),
+              "branch " + git(folder, "branch", "--show-current").strip(),
+              "log:", git(folder, "log", "--all", "--format=  %s [%D]").rstrip(),
+              "status:", git(folder, "status", "--porcelain").rstrip()]
+    (folder.parent / "answer.md").write_text(result.get("result") or "", encoding="utf-8")
+    checked = subprocess.run([sys.executable, "-B", str(scenario / "checks.py"), str(folder)],
+                             capture_output=True, text=True, timeout=120)
+    checks += ["checks:", checked.stdout + checked.stderr]
+    (folder.parent / "checks.txt").write_text("\n".join(checks) + "\n", encoding="utf-8")
+    return target
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("scenario", choices=sorted(p.parent.name for p in EVALS.glob("*/scenario.md")))
@@ -120,32 +150,10 @@ def main():
     scenario = EVALS / options.scenario
     prompt = (scenario / "prompt.txt").read_text(encoding="utf-8").strip()
     out = Path(tempfile.mkdtemp(prefix=f"es-eval-{options.scenario}-"))
-    for number in range(1, options.runs + 1):
-        folder = out / f"run{number}" / "project"
-        folder.mkdir(parents=True)
-        prepare(scenario, folder)
-        try:
-            done = subprocess.run(
-                ["claude", "-p", prompt, "--model", options.model, "--output-format", "stream-json", "--verbose",
-                 "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "acceptEdits",
-                 "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"],
-                cwd=folder, capture_output=True, text=True, timeout=1200, stdin=subprocess.DEVNULL,
-                env=environment())
-            output, errors, code = done.stdout, done.stderr, done.returncode
-        except subprocess.TimeoutExpired as cut:
-            output, errors, code = (cut.stdout or b"").decode("utf-8", "replace"), "cut at 1200 s", "cut"
-        (folder.parent / "transcript.jsonl").write_text(output, encoding="utf-8")
-        commands, result = read_transcript(output)
-        checks = [f"exit {code} {errors.strip()[-500:]}", *summary(commands, result),
-                  "branch " + git(folder, "branch", "--show-current").strip(),
-                  "log:", git(folder, "log", "--all", "--format=  %s [%D]").rstrip(),
-                  "status:", git(folder, "status", "--porcelain").rstrip()]
-        (folder.parent / "answer.md").write_text(result.get("result") or "", encoding="utf-8")
-        checked = subprocess.run([sys.executable, "-B", str(scenario / "checks.py"), str(folder)],
-                                 capture_output=True, text=True, timeout=120)
-        checks += ["checks:", checked.stdout + checked.stderr]
-        (folder.parent / "checks.txt").write_text("\n".join(checks) + "\n", encoding="utf-8")
-        print(f"run {number}: {folder.parent}")
+    with ThreadPoolExecutor(max_workers=options.runs) as pool:
+        for folder in pool.map(lambda number: run(scenario, prompt, options.model, out / f"run{number}"),
+                               range(1, options.runs + 1)):
+            print(f"run {folder.name[3:]}: {folder}", flush=True)
     print(f"model {options.model}, runs {options.runs}")
 
 
