@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """easy-spec tool: joins ready-made texts and does the mechanical work.
 
-It never judges what a spec says, never searches and never uses the network.
+It never judges what a spec says and never searches. Its only use of the network is
+the git fetch before it creates a branch.
 Standard library only.
 """
 
@@ -24,7 +25,7 @@ CALLS = {
     "help": "help <cleanup|subagents>...",
     "config": "config GIT=agent BASE_BRANCH=main VERIFY_DOCS=no ARTIFACT_LANGUAGE=en",
     "new project": "new project",
-    "new spec": 'new spec --type bug --title "Cap late fees" [--id PAY-7 | --front payments]',
+    "new spec": 'new spec --type bug --title "Cap late fees" [--id PAY-7 | --front payments] [--from main]',
     "new backlog": 'new backlog "Payments"',
     "start": "start SPC-001",
     "commit": 'commit --type fix --id SPC-001 --message "cap late fees" [--footer "Key: value"] <file>...',
@@ -35,7 +36,7 @@ CALLS = {
     "doc": "doc docs/late-fees.md [SPC-001 src/fees.py ...]",
 }
 
-# .es/config.env: the values the tool reads to decide. None means a local branch name.
+# .es/config.env: the values the tool reads to decide. None means a branch name.
 CONFIG = ".es/config.env"
 KEYS = {"GIT": ("agent", "user"), "BASE_BRANCH": None,
         "VERIFY_DOCS": ("yes", "no"), "ARTIFACT_LANGUAGE": ("en", "pt-BR")}
@@ -213,8 +214,8 @@ def owner(folder, text):
 
 
 def specs_in(root, ref=None, name=None):
-    """{folder: owner} of the specs in the working tree or on a branch; with a name, only of the
-    folders named after it."""
+    """{folder: owner} of the specs in the working tree or on a branch (a local name or a full ref);
+    with a name, only of the folders named after it."""
     found = {}
     if ref is None:
         for path in (root / ".es" / "specs").glob("*/spec.md"):
@@ -222,7 +223,7 @@ def specs_in(root, ref=None, name=None):
             if not name or named_after(folder, name):
                 found[folder] = owner(folder, inside(root, path).read_bytes().decode("utf-8-sig", "replace"))
         return found
-    for line in git(root, "ls-tree", "-r", f"refs/heads/{ref}", "--", ".es/specs").stdout.splitlines():
+    for line in git(root, "ls-tree", "-r", full_ref(ref), "--", ".es/specs").stdout.splitlines():
         meta, _, path = line.partition("\t")
         parts = path.split("/")
         if len(parts) == 4 and parts[3] == "spec.md" and (not name or named_after(parts[2], name)):
@@ -358,13 +359,13 @@ def code(number):
 
 def accepted(key):
     options = KEYS[key]
-    return " or ".join(options) if options else "a local branch name, without spaces, not starting with '-' or 'origin/'"
+    return " or ".join(options) if options else "a branch name, local or remote such as origin/main, without spaces, not starting with '-'"
 
 
 def valid(key, value):
     if KEYS[key]:
         return value in KEYS[key]
-    return bool(value) and not re.search(r"\s", value) and not value.startswith(("-", "origin/"))
+    return bool(value) and not re.search(r"\s", value) and not value.startswith("-")
 
 
 def parse_config(text):
@@ -673,6 +674,54 @@ def local_branches(root):
     return result.stdout.split() if result.returncode == 0 else []
 
 
+def full_ref(branch):
+    return branch if branch.startswith("refs/") else f"refs/heads/{branch}"
+
+
+def remotes(root):
+    return git(root, "remote").stdout.split()
+
+
+def remote_of(root, base):
+    """The remote of a base such as origin/main, or None when the base is a local branch."""
+    if base in local_branches(root):
+        return None
+    return max((r for r in remotes(root) if base.startswith(r + "/")), key=len, default=None)
+
+
+def base_ref(root, base):
+    return f"refs/remotes/{base}" if remote_of(root, base) else f"refs/heads/{base}"
+
+
+def local_base(root, base):
+    """The local branch that counts as the base: main for origin/main."""
+    remote = remote_of(root, base)
+    return base[len(remote) + 1:] if remote else base
+
+
+def base_refs(root):
+    """The refs that can hold specs: the local branches and, when it is remote, the base."""
+    base = required_config(root)["BASE_BRANCH"]
+    return local_branches(root) + ([base_ref(root, base)] if remote_of(root, base) else [])
+
+
+def fetch(root):
+    """Update what is known of the remote before a branch is created; a failure stops the call."""
+    if not remotes(root):
+        return
+    remote = remote_of(root, required_config(root)["BASE_BRANCH"])
+    result = git(root, "fetch", *([remote] if remote else []))
+    if result.returncode != 0:
+        raise Fail("git fetch failed: " + refused(result), "Nothing was created. Tell the user.")
+
+
+def delivery_branch(root, branch):
+    """Whether the branch is named after a spec, committed anywhere or here."""
+    tail = branch.partition("/")[2]
+    return bool(tail) and any(named_after(tail, o) for ref in (None, *base_refs(root))
+                              for o in specs_in(root, ref).values())
+
+
 def in_ref(root, ref, path):
     return git(root, "cat-file", "-e", f"{ref}:./{path}").returncode == 0
 
@@ -719,8 +768,9 @@ def find_branch(root, item_id, base):
     if spec_folder(root, item_id):
         return None
     holding = with_spec(root, local_branches(root), item_id)
-    if base in holding:
-        return base
+    local = local_base(root, base)
+    if local in holding:
+        return local
     if len(holding) > 1:
         raise Fail(f"The spec of {item_id} is on several branches: {', '.join(holding)}.", "Ask the user which one.")
     return holding[0] if holding else None
@@ -732,7 +782,7 @@ def switch(root, *args):
         raise Fail("git refused: " + refused(result), "Nothing was changed. Tell the user.")
 
 
-def make_branch(root, item_id, kind=None, title=None):
+def make_branch(root, item_id, kind=None, title=None, source=None):
     base = required_config(root)["BASE_BRANCH"]
     current = git(root, "branch", "--show-current").stdout.strip()
     name = find_branch(root, item_id, base)
@@ -749,11 +799,29 @@ def make_branch(root, item_id, kind=None, title=None):
     name = f"{BRANCH_PREFIX[kind]}/{folder_name(item_id)}-{short_title(title or '')}"
     needed = (".es/project.md", CONFIG)
     both = " and ".join(needed)
-    if base in local_branches(root) and all(in_ref(root, f"refs/heads/{base}", f) for f in needed):
-        start, head, message = base, f"refs/heads/{base}", f"Created {name} from {base}."
-    elif all(in_ref(root, "HEAD", f) for f in needed):
-        start = current or "HEAD"
-        head = f"refs/heads/{current}" if current else "HEAD"
+    heads = {base: base_ref(root, base)}
+    if current and current != base:
+        heads[current] = f"refs/heads/{current}"
+
+    def ready(ref):
+        return all(in_ref(root, ref, f) for f in needed)
+
+    here = heads[current] if current else "HEAD"
+    if source is not None:
+        if source not in heads:
+            raise Fail(f"--from must be {' or '.join(heads)}.", "Nothing was created.")
+        if not ready(heads[source]):
+            raise Fail(f"'{source}' does not have {both} committed.", "Nothing was created.")
+        start, head, message = source, heads[source], f"Created {name} from {source}."
+    elif ready(heads[base]):
+        if (current and current not in (base, local_base(root, base)) and ready(here)
+                and not delivery_branch(root, current)):
+            raise Fail(f"The current branch '{current}' is neither the base '{base}' nor a delivery's.",
+                       f"Nothing was created. Ask the user whether the new branch starts from {base} or "
+                       f"{current}, then run new spec again with --from <the one chosen>.")
+        start, head, message = base, heads[base], f"Created {name} from {base}."
+    elif ready(here):
+        start, head = current or "HEAD", here
         message = f"Created {name} from the current branch ({start}): the base branch '{base}' does not have {both}."
     else:
         raise Fail(f"Neither '{base}' nor the current branch has {both} committed.",
@@ -832,15 +900,15 @@ def used_ids(root):
         ids.add(path.name)
     ids.update(specs_in(root).values())
     if git_is_agents(root):
-        for branch in local_branches(root):
+        for branch in base_refs(root):
             ids.update(specs_in(root, branch).values())
-            listed = git(root, "ls-tree", "-r", "--name-only", f"refs/heads/{branch}", "--", ".es")
+            listed = git(root, "ls-tree", "-r", "--name-only", full_ref(branch), "--", ".es")
             for name in listed.stdout.splitlines():
                 parts = name.split("/")
                 if len(parts) > 2 and parts[1] == "specs":
                     ids.add(parts[2])
                 elif len(parts) == 3 and parts[1] == "backlog":
-                    headings(git(root, "show", f"refs/heads/{branch}:./{name}").stdout)
+                    headings(git(root, "show", f"{full_ref(branch)}:./{name}").stdout)
     return ids
 
 
@@ -1311,10 +1379,11 @@ def uncommitted(root):
 
 def changed_from(root, base):
     """What the current branch changed: committed since it left the base, uncommitted and untracked."""
-    if base not in local_branches(root):
-        raise Fail(f"The base branch '{base}' is not a local branch.",
+    ref = base_ref(root, base)
+    if git(root, "rev-parse", "--verify", "-q", ref).returncode != 0:
+        raise Fail(f"The base branch '{base}' does not exist.",
                    f"Create it, or set the right one: python3 {sys.argv[0]} config BASE_BRANCH=<name>")
-    fork = git(root, "merge-base", f"refs/heads/{base}", "HEAD").stdout.strip()
+    fork = git(root, "merge-base", ref, "HEAD").stdout.strip()
     if not fork:
         raise Fail(f"This branch has no commit in common with '{base}'.", "Verify one spec: " + call("verify"))
     diff = git(root, "-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "--relative", fork)
@@ -1466,6 +1535,7 @@ def verify(root, item_id):
     except Fail:  # git is not installed
         in_git = False
     current = git(root, "branch", "--show-current").stdout.strip() if in_git else ""
+    on_base = in_git and current in (base, local_base(root, base))
     specs = specs_in(root)
     changed = []
     if item_id:
@@ -1474,7 +1544,7 @@ def verify(root, item_id):
             raise Fail(f"No spec for {item_id} here.", "Write it with es-spec.")
         chosen = [folder]
         scope = f"only {item_id}"
-    elif in_git and current != base and not everything:
+    elif in_git and not on_base and not everything:
         changed = sorted(changed_from(root, base))
         chosen = [f for f in specs if any(p.startswith(f".es/specs/{f}/") for p in changed)]
         scope = f"what {current or 'this checkout'} changed relative to {base}"
@@ -1517,7 +1587,7 @@ def verify(root, item_id):
         report.append(entry)
 
     linked, stale = [], []
-    whole = not item_id and (everything or not (in_git and current != base))
+    whole = not item_id and (everything or not (in_git and not on_base))
     in_scope = {specs[f] for f in chosen}
     crossed = {unicodedata.normalize("NFC", p) for p in (spec_files if item_id else changed) if not record_file(p)}
     for document in docs:
@@ -1633,15 +1703,18 @@ def new_spec(root, options):
     if kind not in BRANCH_PREFIX or not title:
         raise Fail("new spec needs --type and --title. Copy:\n  " + call("new spec"))
     values = config_of(root)
+    agents = git_is_agents(root)
+    if agents:
+        fetch(root)  # before the ID: the remote may hold specs not seen yet
     item_id = (options.get("id") or next_id(root, options.get("front") or "spc")).strip()
     if "\n" in item_id:
         raise Fail("The ID has a line break.", "Give the ID on one line.")
     path = root / ".es" / "specs" / f"{folder_name(item_id)}-{short_title(title)}" / "spec.md"
-    holding = with_spec(root, local_branches(root), item_id) if git_is_agents(root) else []
+    holding = with_spec(root, base_refs(root), item_id) if agents else []
     if spec_folder(root, item_id) or path.is_file() or holding:
-        where = f" on branch {', '.join(holding)}" if holding else ""
+        where = f" on branch {', '.join(h.removeprefix('refs/remotes/') for h in holding)}" if holding else ""
         raise Fail(f"{item_id} already has a spec{where}.", "Use another ID, or start it with es-code.")
-    branch = make_branch(root, item_id, kind, title) if git_is_agents(root) else None
+    branch = make_branch(root, item_id, kind, title, options.get("from")) if agents else None
     text = template("spec").replace("<ID>", item_id).replace("<title>", title)
     data = {"id": item_id, "file": create(root, path, text), "branch": branch and branch["branch"]}
     data["message"] = (f"Created {data['file']} ({item_id})" +
@@ -1789,7 +1862,7 @@ def run(argv):
         if arg == "--json":
             as_json = True
         elif arg.startswith("--") and arg[2:].split("=")[0] in ("root", "id", "front", "title", "type",
-                                                               "message", "footer"):
+                                                               "message", "footer", "from"):
             key, sep, value = arg[2:].partition("=")
             value = value if sep else next(rest, "")
             if key == "footer":

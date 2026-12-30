@@ -115,12 +115,15 @@ class Config(Base):
         shown = self.es("config")
         self.assertEqual((shown.returncode, shown.stdout), (0, expected))
 
+    def test_config_accepts_a_remote_base(self):
+        self.assertEqual(self.es("config", *self.ARGS, "BASE_BRANCH=origin/main").returncode, 0)
+        self.assertIn("BASE_BRANCH=origin/main\n", self.stored())
+
     def test_config_refuses_and_writes_nothing(self):
         cases = ((("ARTIFACT_LANGUAGE=English",), "ARTIFACT_LANGUAGE must be en or pt-BR"),
                  (("ARTIFACT_LANGUAGE=es",), "ARTIFACT_LANGUAGE must be en or pt-BR"),
                  (("TOKEN=abc",), "Unknown key TOKEN. Accepted: GIT, BASE_BRANCH"),
                  (("VERIFY_DOCS",), "'VERIFY_DOCS' is not KEY=value"),
-                 (("BASE_BRANCH=origin/main",), "BASE_BRANCH must be"),
                  (("BASE_BRANCH=-x",), "BASE_BRANCH must be"),
                  (("BASE_BRANCH=my branch",), "BASE_BRANCH must be"),
                  (("BASE_BRANCH=",), "BASE_BRANCH must be"))
@@ -556,7 +559,8 @@ class Git(Base):
         self.git("branch", "trunk")
         self.write("app.txt", "two\n")
         self.git("commit", "-qam", "only on main")
-        self.assertEqual(self.make("A-1")[0], 0)
+        self.assertEqual(self.make("A-1")[0], 1)  # main is neither the base nor a delivery's: it asks
+        self.assertEqual(self.make_spec("--id", "A-1", "--from", "trunk")[0], 0)
         self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "trunk"))
 
     def test_base_without_the_config_is_not_used(self):
@@ -590,10 +594,7 @@ class Git(Base):
 
     def test_branch_starts_from_local_base_not_origin(self):
         self.repo(commit=False)
-        with tempfile.TemporaryDirectory() as remote:
-            self.git("init", "-q", "--bare", remote)
-            self.git("remote", "add", "origin", remote)
-            self.git("push", "-q", "origin", "main")
+        self.remote()
         self.git("add", ".es")
         self.git("commit", "-qm", "init, not pushed")
         self.write("app.txt", "edited\n")
@@ -640,6 +641,126 @@ class Git(Base):
         self.assertEqual((code, data["action"], data["pending"]), (0, "none", ["C01", "C02"]))
         self.assertEqual(self.git("branch", "--format=%(refname:short)"), "main")
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
+
+    def remote(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.git("init", "-q", "--bare", "-b", "main", folder.name)
+        self.git("remote", "add", "origin", folder.name)
+        self.git("push", "-q", "origin", "main")
+        return folder.name
+
+    def push_ahead(self, url, name, text="x\n"):
+        """A commit on the remote's main that this project has not fetched."""
+        with tempfile.TemporaryDirectory() as other:
+            self.git("clone", "-q", url, other)
+            path = Path(other) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            self.git("add", name, cwd=other)
+            self.git("commit", "-qm", "ahead", cwd=other)
+            self.git("push", "-q", "origin", "main", cwd=other)
+            return self.git("rev-parse", "HEAD", cwd=other)
+
+    def branches(self):
+        return self.git("branch", "--format=%(refname:short)").splitlines()
+
+    def test_a_remote_base_is_fetched_and_the_branch_starts_from_it(self):
+        self.repo(BASE_BRANCH="origin/main")
+        newest = self.push_ahead(self.remote(), "upstream.txt")
+        self.write("app.txt", "not pushed\n")
+        self.git("commit", "-qam", "not pushed")
+        main = self.git("rev-parse", "main")
+        code, data = self.make()
+        self.assertEqual(code, 0, data)
+        self.assertEqual(self.git("rev-parse", "HEAD"), newest)
+        self.assertEqual(self.git("for-each-ref", "--format=%(upstream)", f"refs/heads/{data['branch']}"), "")
+        self.assertEqual(self.git("rev-parse", "main"), main)
+
+    def test_a_failed_fetch_creates_nothing_and_user_git_does_not_fetch(self):
+        self.repo()
+        self.remote()
+        self.git("remote", "set-url", "origin", str(self.root / "gone"))
+        for base in ("main", "origin/main"):
+            self.write(".es/config.env", config(GIT="agent", BASE_BRANCH=base))
+            code, data = self.make()
+            self.assertEqual(code, 1, base)
+            self.assertIn("git fetch failed", self.messages(data))
+            self.assertIn("gone", self.messages(data))
+            self.assertEqual(self.branches(), ["main"])
+            self.assertFalse((self.root / ".es/specs").exists())
+        self.write(".es/config.env", config(GIT="user"))
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.make()[0], 0)
+        self.assertEqual((self.branches(), self.git("rev-parse", "HEAD")), (["main"], head))
+
+    def test_specs_only_on_the_remote_base_keep_their_ids(self):
+        self.repo(BASE_BRANCH="origin/main")
+        self.push_ahead(self.remote(), ".es/specs/SPC-001-x/spec.md", SPEC.format(id="SPC-001"))
+        code, data = self.make("SPC-001")
+        self.assertEqual(code, 1)
+        self.assertIn("already has a spec on branch origin/main", self.messages(data))
+        code, data = self.make_spec()
+        self.assertEqual((code, data["id"]), (0, "SPC-002"))
+
+    def on_release(self):
+        self.repo()
+        self.git("switch", "-qc", "release/1.2")
+        self.write("app.txt", "release\n")
+        self.git("commit", "-qam", "release")
+
+    def test_a_branch_of_no_delivery_asks_where_to_start(self):
+        self.on_release()
+        code, data = self.make()
+        self.assertEqual(code, 1)
+        fix = data["errors"][0]["fix"]
+        self.assertIn("Ask the user whether the new branch starts from main or release/1.2", fix)
+        self.assertIn("--from", fix)
+        self.assertEqual(self.branches(), ["main", "release/1.2"])
+        self.assertFalse((self.root / ".es/specs").exists())
+
+    def test_from_chooses_the_base_or_the_current_branch_only(self):
+        self.on_release()
+        self.git("branch", "other")
+        code, data = self.make_spec("--id", "A-1", "--from", "other")
+        self.assertEqual(code, 1)
+        self.assertIn("--from must be main or release/1.2", self.messages(data))
+        self.assertEqual(self.branches(), ["main", "other", "release/1.2"])
+        self.assertFalse((self.root / ".es/specs").exists())
+        for item_id, source in (("A-1", "release/1.2"), ("A-2", "main")):
+            self.git("switch", "-q", "release/1.2")
+            self.assertEqual(self.make_spec("--id", item_id, "--from", source)[0], 0, source)
+            self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", source))
+
+    def test_another_deliverys_branch_starts_from_the_base_without_asking(self):
+        self.repo()
+        self.spec_on_branch("A-1")
+        self.git("switch", "-q", "feature/A-1-x")
+        code, data = self.make("A-2")
+        self.assertEqual(code, 0, data)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "main"))
+
+    def test_a_remote_base_in_verify_and_its_local_branch_in_start(self):
+        self.repo(BASE_BRANCH="origin/main")
+        self.push_ahead(self.remote(), "upstream.txt")
+        made = self.make()[1]
+        self.write(made["file"], SPEC.format(id="SPC-001"))
+        self.write("feature.txt", "x\n")
+        self.git("add", ".es", "feature.txt")
+        self.git("commit", "-qm", "feature")
+        data = self.js("verify")[1]
+        self.assertEqual(data["scope"], f"what {made['branch']} changed relative to origin/main")
+        self.assertEqual(data["changed"], sorted([made["file"], "feature.txt"]))
+        self.git("switch", "-q", "main")
+        self.assertTrue(self.js("verify")[1]["scope"].startswith("the whole project"))
+        self.git("branch", "work/empty")
+        self.spec("A-9")
+        self.git("add", ".es")
+        self.git("commit", "-qm", "A-9")
+        self.git("branch", "work/copy")
+        self.git("switch", "-q", "work/empty")
+        code, data = self.js("start", "A-9")
+        self.assertEqual((code, data["branch"]), (0, "main"), data)
 
     def commit(self, *files, kind="feat", item_id="FUN-001", message="expire links after 30 days"):
         ident = ["--id", item_id] if item_id else []
