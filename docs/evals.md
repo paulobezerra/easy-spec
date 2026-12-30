@@ -10,7 +10,7 @@ For whoever changes the skills: scenarios that run an agent in a throwaway proje
 ### Running
 `python3 evals/run.py <scenario> --model <model> [--runs N]`
 
-Evals are cheap: every change to a text an agent follows runs the evals of that text, and only those, without asking, with a cheap model. Each run copies the scenario's project and this repository's `skills/` into a temporary git repository, runs `claude -p` on the scenario's prompt with project settings only, and cuts it at 1200 s. The runs of one call go in parallel.
+Evals are cheap: every change to a text an agent follows runs the evals of that text, and only those, without asking, with a cheap model. Each run copies the scenario's project and this repository's `skills/` into a temporary git repository, runs `claude -p` on the scenario's prompt with project settings only, and cuts it at 180 s. The runs of one call go in parallel.
 
 Each run keeps the project, `transcript.jsonl`, `answer.md` and `checks.txt` (turns, tokens, tool calls, git changed outside the tool, branch, log and the scenario's own checks). The verdict is read by a person against "Pass" in `scenario.md`; results are written by hand in `evals/RESULTS.md`.
 
