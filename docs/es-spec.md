@@ -1,7 +1,7 @@
 # es-spec
 
-Specs: EAS-001, EAS-006
-Files: skills/es-spec/SKILL.md, skills/es-init/templates/spec.md, skills/es-init/texts/spec/base.md, skills/es-init/texts/spec/bug.md, skills/es-init/texts/spec/general.md, skills/es-init/texts/spec/improvement.md, skills/es-init/texts/spec/new.md, skills/es-init/texts/spec/no-code.md, skills/es-init/texts/spec/refactor.md, skills/es-init/scripts/es.py, tests/test_es.py
+Specs: EAS-001, EAS-006, SPC-003
+Files: skills/es-spec/SKILL.md, skills/es-init/templates/spec.md, skills/es-init/texts/spec/base.md, skills/es-init/texts/spec/bug.md, skills/es-init/texts/spec/general.md, skills/es-init/texts/spec/improvement.md, skills/es-init/texts/spec/new.md, skills/es-init/texts/spec/no-code.md, skills/es-init/texts/spec/refactor.md, skills/es-init/scripts/es.py, tests/test_es.py, skills/es-init/texts/documents/spec.md
 
 ## Purpose
 For whoever wants to specify work before doing it: `es-spec` turns a request or a backlog item into a short spec with testable acceptance criteria, tasks and waves.
@@ -12,6 +12,11 @@ For whoever wants to specify work before doing it: `es-spec` turns a request or 
 The agent reads `.es/project.md` and the request, gets the rules of the types that apply (`spec <type>...`), settles every doubt with the user, creates the spec (`new spec`), fills it in and commits it. It ends by naming `es-code <ID>`; there is no approval step.
 
 Types: `new`, `improvement`, `bug`, `refactor`, `no-code` (documentation, prompt, configuration) and `general`.
+
+### Documents as a shortcut
+After the rules, `spec` lists every document under `docs/`, subfolders included, sorted by path: path, title (first `#` heading) and the entries of its `Files:` line, as far as it has them. One that cannot be read shows only its path. With no document, nothing is added.
+
+The agent picks by title the documents related to the request, opens only those, in one command, and starts from the files they list instead of searching the project. It cites no document by hand in the spec and does not check them against the code, which is the work of `es-verify` (see `es-verify.md`). The list does not depend on `VERIFY_DOCS`.
 
 ### Values
 The agent weighs the work by four values, printed by `spec`: first whether it is right (Efficient: does it solve the problem? Effective: does it match the initial need?), only then what it costs (Agile: is there a faster way? Economical: is it more than needed?). It uses them silently: no alternatives invented to compare, no discarded options listed, no value analysis written.
