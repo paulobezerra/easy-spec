@@ -11,7 +11,10 @@ agents = {}
 for line in (root.parent / "transcript.jsonl").read_text().splitlines():
     if not line.startswith("{"):
         continue
-    event = json.loads(line)
+    try:
+        event = json.loads(line)
+    except ValueError:  # a run cut at the time limit leaves half a line
+        continue
     parent = event.get("parent_tool_use_id")
     who = agents.setdefault(parent, f"sub{len(agents) + 1}") if parent else "main"
     message = event.get("message")

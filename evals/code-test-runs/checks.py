@@ -10,7 +10,10 @@ print("timeline:")
 for line in (root.parent / "transcript.jsonl").read_text().splitlines():
     if not line.startswith("{"):
         continue
-    message = json.loads(line).get("message")
+    try:
+        message = json.loads(line).get("message")
+    except ValueError:  # a run cut at the time limit leaves half a line
+        continue
     content = message.get("content") if isinstance(message, dict) else None
     for block in content if isinstance(content, list) else []:
         if block.get("type") == "tool_use" and block["name"] in ("Bash", "Write", "Edit"):
