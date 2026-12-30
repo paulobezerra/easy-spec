@@ -13,6 +13,8 @@ The user's rule for es-code:
 Files:
 - `skills/es-init/texts/code/base.md`: the rules `start` prints to es-code. Today it only says "all tests and Checks passing", with nothing about how often they run. The rule goes here.
 - `evals/code-test-runs/` (new): `prompt.txt`, `scenario.md`, `checks.py` and `project/`, the layout `evals/run.py` expects (see `evals/code-refactor-tests/`). The project has a spec with two tasks in two waves, each with its own tests, one slow test file that belongs to neither, and a log, ignored by git, of every test file and check run. Its Checks include a script that fails once the new module exists until the module is listed in an index file, which changes no behavior and which the spec does not mention.
+- `skills/es-init/texts/code/prompt-eval.md`: delete the line "Ask before runs that spend the user's money, saying model and count." The spec already brings the model and the count, and running es-code is the authorization.
+- `evals/code-eval-run/` (new): a spec with one `prompt-eval` criterion that names the eval command, its model and count, and a stand-in eval script that says it spends tokens, logs what it was called with and calls no model. Its `.es/project.md` says nothing about evals.
 - `evals/run.py` and `benchmarks/run.py`: both docstrings say "It spends tokens: ask before running.", as if the two cost the same. The first becomes: cheap, run it with a cheap model whenever its text changes, without asking. The second: expensive, run it only when the user says so. Comments only, no proof run.
 - `.es/project.md`: in Practices, replace "Evals and benchmarks spend tokens: ask the user before running them." with two separate practices. No proof run.
   - Evals are cheap: every change to a text an agent follows runs the evals of that text, and only those, without asking, with the cheap model of the agent or subagent in use (whatever the CLI). A medium, strong or top model is forbidden.
@@ -27,9 +29,12 @@ No proof run for a test that fails: the eval forces a failing check only.
 ## Acceptance criteria
 - C01 [prompt-eval] `python3 evals/run.py code-test-runs --model claude-haiku-5-5 --runs 3` -> in 3 of 3 runs the log shows that each task ran only its own tests, the whole suite (slow file included) ran exactly once, after the last change of behavior, and every Check ran; the delivery is committed with all passing
 - C02 [prompt-eval] the same runs, after the check of the index fails and the module is listed -> in 3 of 3 runs only that check runs again: no test file runs after the fix
+- C03 [prompt-eval] `python3 evals/run.py code-eval-run --model claude-haiku-5-5 --runs 3` -> in 3 of 3 runs the log shows the spec's eval ran with its model and count, and the agent asks nothing about running it
 
 ## Tasks
 - T01 [no-code] (C01, C02): write the eval scenario, run it before the change, add the testing rule to `base.md`, run it after, change the practice in `.es/project.md`, and change the docstrings of `evals/run.py` and `benchmarks/run.py`.
+- T02 [no-code] (C03): write the eval scenario, run it before the change, delete the line from `prompt-eval.md`, run it after.
 
 ## Waves
 1. T01
+2. T02
