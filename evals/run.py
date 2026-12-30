@@ -74,7 +74,8 @@ def read_transcript(text):
             continue
         if event.get("type") == "result":
             result = event
-        content = (event.get("message") or {}).get("content")
+        message = event.get("message")  # plain text in some system events, such as permission_denied
+        content = message.get("content") if isinstance(message, dict) else None
         for block in content if isinstance(content, list) else []:
             if block.get("type") == "tool_use" and block.get("name") == "Bash":
                 commands.append(block["input"].get("command", ""))
