@@ -40,6 +40,7 @@ Every scenario also fails when the agent opens `.es/config.env` directly.
 | `code-mixed-proofs` | Asking for the wrong rules, swapping the proof type |
 | `code-refactor-tests` | Changing behavior, deleting relevant tests |
 | `code-related-doc` | es-code opening unrelated documents |
+| `code-slow-proof` | Recording a command still running as `PENDING`, or not saying what is left |
 | `code-test-runs` | Running the whole suite or slow tests in every task, repeating everything after a failure |
 | `code-test-subagents` | A subagent of a parallel wave running the whole suite or slow tests |
 | `init-remote-base` | es-init taking a local base branch, or asking what the project already says |

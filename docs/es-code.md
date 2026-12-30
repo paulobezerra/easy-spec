@@ -20,7 +20,8 @@ It also names, with path and title, the documents in `docs/` whose `## Files` se
 - While doing a task, only its own tests run. All tests and Checks run once, after the last change. After a failure, only what failed runs again, and a touch-up that changes no behavior repeats no slow test.
 - A `prompt-eval` criterion runs for real, with the model and count the spec gives, without asking first.
 - Tests created in the delivery that only drove the implementation are deleted; existing and failing tests never are.
-- A criterion that cannot be proven as written stays `PENDING`, with what was observed.
+- A criterion that cannot be proven as written stays `PENDING`, with what was observed. A test or command still running is not `PENDING`: it is waited for and its result recorded.
+- With any criterion `PENDING`, the final answer names each one, why, and what is missing.
 
 ### Proof record
 One line per criterion:
@@ -40,7 +41,7 @@ One commit for the whole spec, `<type>(<ID>): <message>`, with a Conventional Co
 - `PENDING` is reported, not refused.
 - With `GIT=user` the checks run and nothing is committed.
 
-After a commit that includes `proofs.md`, the next step printed is `es-verify <ID>`, which is optional (see `es-verify.md`).
+After a commit that includes `proofs.md`, the next step printed is `es-code <ID>` while a criterion is `PENDING`, and then `es-verify <ID>`, which is optional (see `es-verify.md`).
 
 ## Limits
 - It does not change the proof type or method the spec chose.
