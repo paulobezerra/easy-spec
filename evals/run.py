@@ -122,11 +122,11 @@ def run(scenario, prompt, model, target):
             ["claude", "-p", prompt, "--model", model, "--output-format", "stream-json", "--verbose",
              "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "acceptEdits",
              "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"],
-            cwd=folder, capture_output=True, text=True, timeout=1200, stdin=subprocess.DEVNULL,
+            cwd=folder, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL,
             env=environment())
         output, errors, code = done.stdout, done.stderr, done.returncode
     except subprocess.TimeoutExpired as cut:
-        output, errors, code = (cut.stdout or b"").decode("utf-8", "replace"), "cut at 1200 s", "cut"
+        output, errors, code = (cut.stdout or b"").decode("utf-8", "replace"), "cut at 180 s", "cut"
     (folder.parent / "transcript.jsonl").write_text(output, encoding="utf-8")
     commands, result = read_transcript(output)
     checks = [f"exit {code} {errors.strip()[-500:]}", *summary(commands, result),
