@@ -36,3 +36,4 @@ A scenario is a folder with `prompt.txt`, `project/`, `scenario.md` and `checks.
 
 ## Files
 - evals/
+- tests/test_evals.py
