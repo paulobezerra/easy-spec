@@ -1,4 +1,4 @@
-"""Runs the cells, one container each, judges them and prints a row per cell. It spends tokens: ask before running.
+"""Runs the cells, one container each, judges them and prints a row per cell. It is expensive: run it only when the user says so.
 
 Usage: run.py <label> [<scenario>:<flow>:<cli> ...]; with no cell named, easy-spec runs on the three
 scenarios with claude, codex and agy (9 cells). flow is easy-spec or plan-mode (claude only).

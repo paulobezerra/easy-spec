@@ -1,6 +1,6 @@
 # benchmarks
 
-Specs: EAS-003
+Specs: EAS-003, SPC-005
 
 ## Purpose
 For whoever maintains easy-spec: measures it with Claude Code, Codex and Antigravity and compares it with SDD Lite, Spec Kit and OpenSpec, on the scenarios, hidden tests, models and limits of the 2026-12-28 measurement made in sdlc-lite.
@@ -10,7 +10,7 @@ For whoever maintains easy-spec: measures it with Claude Code, Codex and Antigra
 ### Running
 `python3 benchmarks/run.py <label> [<scenario>:<flow>:<cli> ...]`
 
-It spends tokens. With no cell named it runs nine: scenarios `planted-defect`, `improvement` and `new-application`, each with `claude`, `codex` and `agy`, flow `easy-spec`. The flow `plan-mode` (Claude only) runs when the cell is named. The model of each CLI is in `benchmarks/config.json`.
+It is expensive: run it only when the user says so. With no cell named it runs nine: scenarios `planted-defect`, `improvement` and `new-application`, each with `claude`, `codex` and `agy`, flow `easy-spec`. The flow `plan-mode` (Claude only) runs when the cell is named. The model of each CLI is in `benchmarks/config.json`.
 
 It needs Docker, the `sdd-bench:014` image built in the sdlc-lite repository and the logins in `~/.cache/sdd-lite-bench/{claude,codex,agy}-login/`. The dashboard application is cloned once from a public repository at a fixed commit.
 

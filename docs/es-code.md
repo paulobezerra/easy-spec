@@ -1,6 +1,6 @@
 # es-code
 
-Specs: EAS-001, SPC-003, SPC-004
+Specs: EAS-001, SPC-003, SPC-004, SPC-005
 
 ## Purpose
 For whoever has a spec: `es-code <ID>` implements it and records a proof for every acceptance criterion.
@@ -17,6 +17,8 @@ It also names, with path and title, the documents in `docs/` whose `## Files` se
 ### Implementation
 - Tasks follow the waves. New features and improvements write tests then code; a bug sees its test fail first; a refactoring records current behavior first; `no-code` has only the criterion's proof.
 - Nothing beyond the spec is added or changed.
+- While doing a task, only its own tests run. All tests and Checks run once, after the last change. After a failure, only what failed runs again, and a touch-up that changes no behavior repeats no slow test.
+- A `prompt-eval` criterion runs for real, with the model and count the spec gives, without asking first.
 - Tests created in the delivery that only drove the implementation are deleted; existing and failing tests never are.
 - A criterion that cannot be proven as written stays `PENDING`, with what was observed.
 
