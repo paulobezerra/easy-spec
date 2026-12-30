@@ -35,7 +35,7 @@ One commit for the whole spec, `<type>(<ID>): <message>`, with a Conventional Co
 - `PENDING` is reported, not refused.
 - With `GIT=user` the checks run and nothing is committed.
 
-After a commit that includes `proofs.md`, the next step printed is `es-verify <ID>` (see `es-verify.md`).
+After a commit that includes `proofs.md`, the next step printed is `es-verify <ID>`, which is optional (see `es-verify.md`).
 
 ## Limits
 - It does not change the proof type or method the spec chose.

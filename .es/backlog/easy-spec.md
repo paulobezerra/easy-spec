@@ -46,17 +46,3 @@ Rules: The README says what the project is, how to install the set, the flow fro
 Limits: `docs/` is left to es-verify.
 Depends on: EAS-003
 Missing: Which license; not chosen yet.
-
-### EAS-005 — Proof of concept: texts joined by the tool or opened by the agent
-
-A proof of concept that compares two ways of delivering the texts to the agent:
-
-- Current: the tool picks the texts by the spec's types and joins them.
-- Alternative: the same texts in separate files in the skill, and the agent opens the ones `SKILL.md` indicates for each type.
-
-It measures, in this order: whether the agent opened the right files; whether it followed the rules; hidden tests and criteria without proof; and last, turns, tokens and time.
-
-Rules: Only the delivery of the texts differs: ID, branch, commit and check stay in the tool in both. One model only, starting with one run per scenario and version. If the two tie, the tool loses the mechanism that picks and joins the texts.
-Limits: The alternative exists only in the benchmark, in Docker, outside the published skills. It runs only when the user orders it.
-Depends on: EAS-003
-Missing: Which model; not chosen yet.

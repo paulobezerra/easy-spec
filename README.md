@@ -30,7 +30,7 @@ How you call a skill depends on the agent: in general `/es-spec`; in some, such 
 | 2 (optional) | `es-backlog <source>` | Backlog items in `.es/backlog/`, from a file, pasted text or something read through MCP |
 | 3 | `es-spec <item ID or request>` | A spec with acceptance criteria and tasks in `.es/specs/`. Open doubts are asked first |
 | 4 | `es-code <ID>` | The implementation and a `proofs.md`: each criterion has its proof or stays `PENDING` |
-| 5 | `es-verify <ID>` | The problems found and, if you chose documentation in `es-init`, the current behavior in `docs/` |
+| 5 (optional) | `es-verify <ID>` | The problems found and, if you chose documentation in `es-init`, the current behavior in `docs/` |
 
 ## When to use what
 

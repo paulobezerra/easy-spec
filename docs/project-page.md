@@ -4,12 +4,12 @@ Specs: EAS-004
 Files: README.md, LICENSE, site/index.html, .github/workflows/pages.yml
 
 ## Purpose
-For whoever finds easy-spec: the README on GitHub and the public page say what it is, how to install it, how to go from a backlog to a verified delivery and under which license it may be used.
+For whoever finds easy-spec: the README on GitHub and the public page say what it is, how to install it, how to go from a backlog to a delivery and under which license it may be used.
 
 ## Behavior
 
 ### README and page
-`README.md` and `site/index.html` are in English and agree on: what easy-spec is, that it works in any coding agent that reads skills and runs terminal commands, the single install command (see `es-init.md`), the flow, when to use one session or several, who handles Git and the four values. A change to one of them is made in the other too.
+`README.md` and `site/index.html` are in English and agree on: what easy-spec is, that it works in any coding agent that reads skills and runs terminal commands, the single install command (see `es-init.md`), the flow (`es-backlog` and `es-verify` marked as optional), when to use one session or several, who handles Git and the four values. A change to one of them is made in the other too.
 
 No text presents a list of supported agents: the agents the benchmark measures (see `benchmarks.md`) are not a compatibility list.
 

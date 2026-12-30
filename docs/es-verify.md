@@ -7,6 +7,8 @@ Files: skills/es-verify/SKILL.md, skills/es-init/scripts/es.py, skills/es-init/t
 
 For whoever wants to check what was built: the user runs `es-verify`, which compares the code with `docs/` and the easy-spec specs, reports the problems and documents what has no document.
 
+Running it is optional, the user's decision: no other step depends on it.
+
 ## Behavior
 
 The tool in `es-init` does the mechanical work. The agent judges, following `texts/verify/base.md`, which `verify` prints.
