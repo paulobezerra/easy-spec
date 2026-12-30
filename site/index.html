@@ -58,6 +58,13 @@ h3{margin:0 0 6px;font-size:1.05rem}
 .flow p{margin:0;color:var(--mut);font-size:.9rem}
 .group h3{color:var(--mut);font-size:.95rem;margin-bottom:12px}
 .group .card h4{margin:0 0 4px;font-size:1.25rem;color:var(--acc)}
+.bench{width:100%;border-collapse:separate;border-spacing:0;margin:28px 0 22px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:.93rem;font-variant-numeric:tabular-nums}
+.bench th,.bench td{padding:11px 14px;text-align:right;border-top:1px solid var(--line)}
+.bench thead th{border-top:0;background:var(--panel2);color:var(--mut);font-size:.82rem;vertical-align:bottom}
+.bench th:first-child{text-align:left}
+.result{margin:0 0 12px;max-width:720px}
+.note{margin:18px 0 0;max-width:720px;color:var(--mut);font-size:.82rem}
+@media (max-width:699px){.bench,.bench tbody,.bench tr,.bench th,.bench td{display:block}.bench thead{display:none}.bench tr+tr{border-top:1px solid var(--line)}.bench tbody th{border:0;background:var(--panel2)}.bench td{display:flex;justify-content:space-between;gap:12px;border:0;padding:5px 14px}.bench td::before{content:attr(data-label);color:var(--mut)}}
 footer{padding:34px 0 56px;border-top:1px solid var(--line);color:var(--mut);text-align:center;font-size:.92rem}
 @media (min-width:640px){.g2,.pair{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:640px) and (max-width:899px){.g3{grid-template-columns:minmax(0,1fr)}.groups{grid-template-columns:minmax(0,1fr)}}
@@ -67,7 +74,7 @@ footer{padding:34px 0 56px;border-top:1px solid var(--line);color:var(--mut);tex
 <body>
 <nav aria-label="Main"><div class="wrap">
 <b>easy<span>-spec</span></b>
-<div class="links"><a href="#example">Example</a><a href="#flow">Flow</a><a href="#limits">Limits</a><a href="#values">Values</a><a href="#when">Sessions</a><a href="https://github.com/paulobezerra/easy-spec">GitHub</a></div>
+<div class="links"><a href="#example">Example</a><a href="#flow">Flow</a><a href="#limits">Limits</a><a href="#values">Values</a><a href="#when">Sessions</a><a href="#benchmark">Benchmark</a><a href="https://github.com/paulobezerra/easy-spec">GitHub</a></div>
 <button type="button" id="theme" aria-label="Toggle theme">◐</button>
 </div></nav>
 
@@ -178,6 +185,24 @@ footer{padding:34px 0 56px;border-top:1px solid var(--line);color:var(--mut);tex
 <div class="card"><h3>Large delivery</h3><p>Run them in separate sessions.</p></div>
 <div class="card"><h3>Protected default branch</h3><p>Update it, create a new branch from it and run <code>es-verify all</code> there. With documentation on, the documents go in by pull request.</p></div>
 </div>
+</div>
+</section>
+<section id="benchmark">
+<div class="wrap">
+<h2>Benchmark</h2>
+<p class="sub">Sum of 3 scenarios, each run with 3 agent CLIs: 9 runs per flow.</p>
+<table class="bench">
+<thead><tr><th scope="col">Flow</th><th scope="col">Tests passed</th><th scope="col">Tokens (M)</th><th scope="col">New tokens (k)</th><th scope="col">Time</th><th scope="col">Runs that committed the code</th></tr></thead>
+<tbody>
+<tr><th scope="row">easy-spec</th><td data-label="Tests passed">82/87</td><td data-label="Tokens (M)">8.1</td><td data-label="New tokens (k)">816</td><td data-label="Time">32 min 24 s</td><td data-label="Runs that committed the code">9 of 9</td></tr>
+<tr><th scope="row">easy-spec with es-verify</th><td data-label="Tests passed">82/87</td><td data-label="Tokens (M)">9.7</td><td data-label="New tokens (k)">1,077</td><td data-label="Time">37 min 3 s</td><td data-label="Runs that committed the code">9 of 9</td></tr>
+<tr><th scope="row">OpenSpec</th><td data-label="Tests passed">82/87</td><td data-label="Tokens (M)">11.4</td><td data-label="New tokens (k)">1,149</td><td data-label="Time">35 min 55 s</td><td data-label="Runs that committed the code">2 of 9</td></tr>
+<tr><th scope="row">Spec Kit</th><td data-label="Tests passed">87/87</td><td data-label="Tokens (M)">13.7</td><td data-label="New tokens (k)">1,808</td><td data-label="Time">51 min 56 s</td><td data-label="Runs that committed the code">0 of 9</td></tr>
+</tbody>
+</table>
+<p class="result">easy-spec used fewer tokens and less time than Spec Kit, with or without es-verify. Against OpenSpec, without es-verify it took about the same time with fewer new tokens; with es-verify the two are a tie.</p>
+<p class="result"><strong>Spec Kit passed every test. easy-spec failed 5, all in the new application built with Codex.</strong></p>
+<p class="note">One run per cell (one scenario with one CLI). OpenSpec and Spec Kit were measured on 2026-12-28; easy-spec on 2026-12-29. easy-spec was tuned on these same scenarios; the others were not. Models: claude-haiku-5-5 (Claude Code), gpt-6-luna (Codex) and gemini-4-hydrogen-medium (Antigravity). New tokens leave out what was read from cache. <a href="https://github.com/paulobezerra/easy-spec/blob/main/benchmarks/reports/2026-12-29-final-1.md">Full report</a>.</p>
 </div>
 </section>
 </main>

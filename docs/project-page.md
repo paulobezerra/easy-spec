@@ -1,7 +1,7 @@
 # README, public page and license
 
 Specs: EAS-004
-Files: README.md, LICENSE, site/index.html, .github/workflows/pages.yml
+Files: benchmarks/reports/2026-12-29-final-1.md, README.md, LICENSE, site/index.html, .github/workflows/pages.yml
 
 ## Purpose
 For whoever finds easy-spec: the README on GitHub and the public page say what it is, how to install it, how to go from a backlog to a delivery and under which license it may be used.
@@ -15,7 +15,7 @@ No text presents a list of supported agents: the agents the benchmark measures (
 
 The page adds an example (request, spec and proofs, said to be one) and what easy-spec does not do. A fixed top bar links to the sections and the repository; its button switches the theme, which otherwise follows the system. The page is a single self-contained file. The README links to it and to `LICENSE`; the page links to the repository.
 
-Neither shows benchmark numbers. No result the project has not measured is promised.
+Both have a benchmark section: a table with the sum of the scenarios and CLIs for easy-spec, easy-spec with es-verify, OpenSpec and Spec Kit (tests, tokens, new tokens, time, runs that committed the code), computed from `benchmarks/reports/2026-12-29-final-1.md`; a two-sentence conclusion; in plain sight, that Spec Kit passed every test and where easy-spec failed; in smaller text, the conditions (one run per cell, measurement dates, easy-spec tuned on these scenarios, models) and a link to the report. On the page it is the last section, linked from the top bar, and its table stacks on a phone. No text calls easy-spec better or the fastest, and no result the project has not measured is promised.
 
 ### Publication
 `.github/workflows/pages.yml` publishes `site/` to GitHub Pages, at `https://paulobezerra.github.io/easy-spec/`, on every push to `main` and on manual dispatch.
