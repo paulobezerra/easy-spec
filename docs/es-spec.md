@@ -1,7 +1,6 @@
 # es-spec
 
 Specs: EAS-001, EAS-006, SPC-003
-Files: skills/es-spec/SKILL.md, skills/es-init/templates/spec.md, skills/es-init/texts/spec/base.md, skills/es-init/texts/spec/bug.md, skills/es-init/texts/spec/general.md, skills/es-init/texts/spec/improvement.md, skills/es-init/texts/spec/new.md, skills/es-init/texts/spec/no-code.md, skills/es-init/texts/spec/refactor.md, skills/es-init/scripts/es.py, tests/test_es.py, skills/es-init/texts/documents/spec.md
 
 ## Purpose
 For whoever wants to specify work before doing it: `es-spec` turns a request or a backlog item into a short spec with testable acceptance criteria, tasks and waves.
@@ -44,3 +43,17 @@ The tool checks this structure on `check` and `commit`.
 
 ## Limits
 - It writes no code and does not choose what nobody defined: gaps are asked.
+
+## Files
+- skills/es-init/scripts/es.py
+- skills/es-init/templates/spec.md
+- skills/es-init/texts/documents/spec.md
+- skills/es-init/texts/spec/base.md
+- skills/es-init/texts/spec/bug.md
+- skills/es-init/texts/spec/general.md
+- skills/es-init/texts/spec/improvement.md
+- skills/es-init/texts/spec/new.md
+- skills/es-init/texts/spec/no-code.md
+- skills/es-init/texts/spec/refactor.md
+- skills/es-spec/SKILL.md
+- tests/test_es.py

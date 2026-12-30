@@ -36,11 +36,11 @@ The result goes only in the answer.
 - A problem stops no document: document everything in scope as the code is today. The exception is the passage of an existing document that the code contradicts with no spec explaining it.
 - A spec with an open problem stays out of the `Specs:` line: it keeps counting as not documented and is checked again in the next run. With no problem left, its ID goes in.
 - A project with its own format in `docs/` keeps it. Otherwise `doc` creates each new `.md` with the model: `## Purpose`, `## Behavior` and `## Limits`, headings in English and in that order. Fill in every `<field>`; with nothing to say in Limits, delete that section.
-- Each document has up to two lines: `Specs: EAS-001, SPC-002`, the specs it covers, and `Files: src/fees.py, tests/test_fees.py`, the files it covers. A folder, ending in `/` (`src/fees/`), covers everything inside it: use it when the whole folder belongs to the feature. Only the tool creates and adds to them, before you write the text (write the whole new file, keeping its lines and headings). Give it the IDs and files together; a feature with no spec gets only files:
+- Each document says what it covers: on top, a `Specs: EAS-001, SPC-002` line with the specs; at the end, a `## Files` section with one file per list item (`- src/fees.py`), in alphabetical order. A folder, ending in `/` (`src/fees/`), covers everything inside it: use it when the whole folder belongs to the feature. Only the tool creates and adds to them, before you write the text (write the whole new file, keeping the `Specs:` line, the headings and `## Files` last, with its list). Give it the IDs and files together; a feature with no spec gets only files:
   `python3 es.py doc docs/late-fees.md SPC-001 src/fees.py tests/test_fees.py`
-- A listed file or folder that no longer exists: run `doc` on that document with no other argument.
+- A listed file or folder that no longer exists, or a `Files:` line, the former format: run `doc` on that document with no other argument.
 - Then check each document written: `python3 es.py check docs/late-fees.md`
-- Write in `ARTIFACT_LANGUAGE`; the keys `Specs:` and `Files:` stay in English.
+- Write in `ARTIFACT_LANGUAGE`; the keys `Specs:` and `## Files` stay in English.
 
 ## Text of a document
 - Only what someone needs to use or change the feature without reading the code. Internal detail, lists of messages and rare cases stay in the code and the tests.
@@ -51,7 +51,7 @@ The result goes only in the answer.
 - Never write a password, key or real personal data.
 
 ## Whole project
-When the output lists files no document covers, group them by feature and document each feature, those that never had a spec included: that code is what already exists, not behavior nobody asked for. Tests, configuration and generated files need no document of their own; list them in the `Files:` line of the feature they belong to, if any.
+When the output lists files no document covers, group them by feature and document each feature, those that never had a spec included: that code is what already exists, not behavior nobody asked for. Tests, configuration and generated files need no document of their own; list them under `## Files` in the document of the feature they belong to, if any.
 Too big for one run: commit what you finished and say what is missing. Running again goes on from there, since only what no document covers is listed.
 
 ## Commit

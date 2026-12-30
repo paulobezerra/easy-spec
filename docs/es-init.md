@@ -1,7 +1,6 @@
 # es-init
 
 Specs: SPC-001
-Files: skills/es-init/SKILL.md, skills/es-init/templates/project.md, skills/es-init/scripts/es.py, tests/test_es.py, README.md
 
 ## Purpose
 For whoever sets up easy-spec in a project: `es-init` writes `.es/project.md`, which the agents read, and `.es/config.env`, the values the tool decides by.
@@ -33,3 +32,10 @@ Section headings, key names, Conventional Commits types and `PENDING` are in Eng
 
 ### Project file
 `new project` creates `.es/project.md` from a template, only with a valid `config.env`, and never over an existing file. Its sections, all required, are Context, Practices, Checks and Test requirements.
+
+## Files
+- README.md
+- skills/es-init/scripts/es.py
+- skills/es-init/SKILL.md
+- skills/es-init/templates/project.md
+- tests/test_es.py

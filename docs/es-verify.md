@@ -1,7 +1,6 @@
 # es-verify
 
 Specs: EAS-002, EAS-006
-Files: skills/es-verify/SKILL.md, skills/es-init/scripts/es.py, skills/es-init/texts/verify/base.md, tests/test_es.py, skills/es-init/templates/document.md
 
 ## Purpose
 
@@ -35,7 +34,7 @@ With `GIT=user` only what is in the folder counts: no branch and no history is r
 - With `GIT=agent`, the files each spec changed, taken from the commits that carry its ID and, on its branch, the uncommitted ones.
 - The documents to compare, and the possibly stale ones: out of scope but listing a changed file.
 - For the whole project with `VERIFY_DOCS=yes`, the tracked files no document covers.
-- Problems, with file, line and fix: a missing, `PENDING` or wrongly formed proof, a cited test that does not exist, structure errors and bad `Specs:` or `Files:` lines. Any of them makes it exit 1.
+- Problems, with file, line and fix: a missing, `PENDING` or wrongly formed proof, a cited test that does not exist, structure errors and a bad `Specs:` line or `## Files` section. Any of them makes it exit 1.
 
 ### Judgment
 
@@ -62,13 +61,13 @@ Fixing in this delivery goes on with `es-code` on that ID, on the same branch, w
 
 With `VERIFY_DOCS=yes` there is one file per feature in `docs/`, describing the code as it is, problems or not. A spec with an open problem stays out of the `Specs:` line, so it is checked again in the next run.
 
-`doc <file under docs/> [ID, file or folder]...` creates or extends the `Specs:` and `Files:` lines and takes out files and folders that no longer exist. A new ID needs a spec; a listed one stays valid after its spec is deleted.
+`doc <file under docs/> [ID, file or folder]...` creates or extends the `Specs:` line, on top, and the `## Files` section, at the end with one file or folder per list item in alphabetical order, and takes out the ones that no longer exist. The former `Files:` line is still read: `doc` with only the document converts it, leaving the rest of the text. A new ID needs a spec; a listed one stays valid after its spec is deleted.
 
 A folder ends in `/` and covers everything inside it, replacing the files listed there.
 
-A new `.md` or `.mdx` also gets the model: Purpose, Behavior and Limits. `check` and `commit` validate the lines and, in a document that has one, that Purpose and Behavior are filled in and in that order.
+A new `.md` or `.mdx` also gets the model: Purpose, Behavior and Limits. `check` and `commit` validate both and, in a document that has one, that Purpose and Behavior are filled in and in that order.
 
-A project has its own format when `docs/` holds documents and none has both headings. Then only the lines are created and validated.
+A project has its own format when `docs/` holds documents and none has both headings. Then only the line and the section are created and validated.
 
 Only the documents written are committed, as `docs: ...`. With `GIT=user` nothing in git changes.
 
@@ -76,3 +75,10 @@ Only the documents written are committed, as `docs: ...`. With `GIT=user` nothin
 
 - The verification does not edit code or tests, run the project or give style opinions: a fix chosen at the end is made by `es-code`.
 - Without git there is no list of uncovered files.
+
+## Files
+- skills/es-init/scripts/es.py
+- skills/es-init/templates/document.md
+- skills/es-init/texts/verify/base.md
+- skills/es-verify/SKILL.md
+- tests/test_es.py

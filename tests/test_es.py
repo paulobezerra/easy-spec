@@ -888,7 +888,7 @@ class Verify(Base):
         self.assertIsNone(data["uncovered"])
         self.assertIn("docs/old.md — Old behaviour", out)
         self.assertNotIn("Text of Old", out)
-        self.assertIn("Files: src/fees.py, tests/test_fees.py", out)  # the rules keep file names
+        self.assertIn("- src/fees.py", out)  # the rules keep file names
         self.assertNotIn("docs/untouched.md", out)
         self.assertEqual(self.state(), before)
         self.git("stash", "-q", "-u")
@@ -1032,14 +1032,14 @@ class Verify(Base):
         self.assertEqual(path.read_text(encoding="utf-8"), "Specs: SPC-001\n")
         path.write_bytes(b"# Links\r\n\r\nSpecs: SPC-001\r\n\r\nSpecs are short.\r\n")
         self.assertEqual(self.es("doc", "docs/links.md", "SPC-002", "src/a.py").returncode, 0)
-        self.assertEqual(path.read_bytes(), b"# Links\r\n\r\nSpecs: SPC-001, SPC-002\r\nFiles: src/a.py\r\n"
-                                            b"\r\nSpecs are short.\r\n")
+        self.assertEqual(path.read_bytes(), b"# Links\r\n\r\nSpecs: SPC-001, SPC-002\r\n\r\nSpecs are short.\r\n"
+                                            b"\r\n## Files\r\n- src/a.py\r\n")
         other = self.write("docs/old.md", "# Old\n\nText.\nMore.\n")
         self.assertEqual(self.es("doc", "docs/old.md", "SPC-001", "src/a.py").returncode, 0)
         self.assertEqual(other.read_text(encoding="utf-8"),
-                         "# Old\n\nSpecs: SPC-001\nFiles: src/a.py\n\nText.\nMore.\n")
+                         "# Old\n\nSpecs: SPC-001\n\nText.\nMore.\n\n## Files\n- src/a.py\n")
         self.assertEqual(self.es("doc", "docs/new.md", "./src/a.py").returncode, 0)
-        self.assertEqual((self.root / "docs/new.md").read_text(encoding="utf-8"), "Files: src/a.py\n")
+        self.assertEqual((self.root / "docs/new.md").read_text(encoding="utf-8"), "## Files\n- src/a.py\n")
         self.assertEqual(self.es("check", "docs/new.md").returncode, 0)
 
         for args in (("notes.md", "SPC-001"), ("docs/../notes.md", "SPC-001"), ("docs/other.md", "SPC-009"),
@@ -1049,6 +1049,61 @@ class Verify(Base):
             self.assertEqual(path.read_bytes(), before)
             self.assertFalse((self.root / "notes.md").exists())
             self.assertFalse((self.root / "docs/other.md").exists())
+
+    def test_doc_alone_converts_the_former_line_into_the_files_section(self):
+        self.repo()
+        for name in ("b.py", "A.py", "lib/x.py"):
+            self.write(name, "x\n")
+        text = "# Own\n\nSpecs: SPC-001\nFiles: b.py, lib/, A.py\n\n## Overview\nKept  as is.\n\n\n- an item\n"
+        path = self.write("docs/own.md", text)  # a format of the project: no Purpose or Behavior
+        self.commit("docs: own")
+        result = self.es("doc", "docs/own.md")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        converted = ("# Own\n\nSpecs: SPC-001\n\n## Overview\nKept  as is.\n\n\n- an item\n"
+                     "\n## Files\n- A.py\n- b.py\n- lib/\n")
+        self.assertEqual(path.read_text(encoding="utf-8"), converted)
+        self.assertEqual(result.stdout.splitlines(),
+                         ["docs/own.md", "  Specs: SPC-001", "  ## Files", "  - A.py", "  - b.py", "  - lib/"])
+        self.assertEqual(self.es("doc", "docs/own.md").returncode, 0)
+        self.assertEqual(path.read_text(encoding="utf-8"), converted)
+        self.assertEqual(self.es("check", "docs/own.md").returncode, 0)
+
+        # a section that is not last moves to the end; a comment after it stays
+        self.write("docs/own.md", "# Own\n\n## Files\n\n- b.py\n\n<!-- note -->\n\n## Overview\nText.\n")
+        self.assertEqual(self.es("doc", "docs/own.md", "A.py").returncode, 0)
+        self.assertEqual(path.read_text(encoding="utf-8"),
+                         "# Own\n\n<!-- note -->\n\n## Overview\nText.\n\n## Files\n- A.py\n- b.py\n")
+
+    def test_es_spec_and_es_code_read_the_files_section(self):
+        self.repo()
+        self.write("src/fees.py", "x\n")
+        self.write("src/rules/a.py", "x\n")
+        self.write("docs/fees.md", "# Late fees\n\nSpecs: SPC-001\n\n## Files\n- src/fees.py\n- src/rules/\n")
+        self.spec("SPC-001", SPEC.format(id="SPC-001").replace("Demo.", "See `src/rules/a.py`."))
+        listed = "docs/fees.md \u2014 Late fees (Files: src/fees.py, src/rules/)"
+        self.assertIn(listed, self.es("spec", "new").stdout)
+        self.assertIn("docs/fees.md \u2014 Late fees\n", self.es("start", "SPC-001").stdout)
+
+    def test_the_files_section_is_read_like_the_former_line(self):
+        self.repo(VERIFY_DOCS="yes")
+        self.write("a.py", "x\n")
+        self.write("lib/x.py", "x\n")
+        self.commit("chore: files")
+        self.write("docs/links.md", "## Files\n- a.py\n- lib/\n")
+        data = self.verify()[1]
+        self.assertEqual((data["uncovered"], data["errors"]), (["app.txt"], []))
+        self.assertEqual(data["documents"], [{"file": "docs/links.md", "title": ""}])
+        for body, line in (("- a.py\n- gone.py\n", 5), ("- a.py\n- a.py\n", 5), ("a.py\n", 4), ("", 3)):
+            self.write("docs/links.md", f"# Links\n\n## Files\n{body}")
+            code, data = self.js("check", "docs/links.md")
+            self.assertEqual((code, data["errors"][0]["line"]), (1, line), (body, data))
+
+    def test_doc_does_not_add_the_section_inside_an_unclosed_block(self):
+        self.repo()
+        self.write("a.py", "x\n")
+        path = self.write("docs/x.md", "# X\n\n```\ncode\n")
+        self.assertEqual(self.es("doc", "docs/x.md", "a.py").returncode, 1)
+        self.assertEqual(path.read_text(encoding="utf-8"), "# X\n\n```\ncode\n")
 
     def test_bad_lines_and_removed_files_stop_check_and_commit(self):
         self.repo()
@@ -1084,7 +1139,7 @@ class Verify(Base):
         code, data = self.js("verify")
         self.assertIn(("docs/links.md", 3), [(e["file"], e["line"]) for e in data["errors"]])
         self.assertEqual(self.es("doc", "docs/links.md").returncode, 0)
-        self.assertEqual((self.root / "docs/links.md").read_text(encoding="utf-8"), "# Links\n\nFiles: a.py\n")
+        self.assertEqual((self.root / "docs/links.md").read_text(encoding="utf-8"), "# Links\n\n## Files\n- a.py\n")
         self.assertEqual(self.js("check", "docs/links.md")[0], 0)
         self.assertEqual(self.js("commit", "--type", "docs", "--message", "m", "docs/links.md")[0], 0)
 
@@ -1103,7 +1158,7 @@ class Verify(Base):
         self.assertEqual(self.es("doc", "docs/lib.md", "lib/a.py", "library.py").returncode, 0)
         self.assertEqual(self.es("doc", "docs/lib.md", "./lib/", "lib/deep/b.py").returncode, 0)
         path = self.root / "docs/lib.md"
-        self.assertIn("\nFiles: library.py, lib/\n", path.read_text(encoding="utf-8"))
+        self.assertTrue(path.read_text(encoding="utf-8").endswith("\n## Files\n- lib/\n- library.py\n"))
         self.assertEqual(self.verify()[1]["uncovered"], ["app.txt"])
         self.write("docs/lib.md", "# Lib\n\nFiles: lib/\n\n## Purpose\np\n\n## Behavior\nb\n")
         self.assertEqual(self.js("check", "docs/lib.md")[0], 0)
@@ -1121,7 +1176,7 @@ class Verify(Base):
         self.assertEqual((code, data["errors"][0]["line"]), (1, 3))
         self.assertIn("folder gone/ does not exist", data["errors"][0]["message"])
         self.assertEqual(self.es("doc", "docs/lib.md").returncode, 0)
-        self.assertIn("\nFiles: library.py\n", path.read_text(encoding="utf-8"))
+        self.assertTrue(path.read_text(encoding="utf-8").endswith("\n## Files\n- library.py\n"))
 
     def proof_project(self, *proofs, item_id="FUN-1", types=("unit", "api")):
         text = SPEC.format(id=item_id).replace("C01 [api]", f"C01 [{types[0]}]").replace("C02 [unit]", f"C02 [{types[1]}]")
@@ -1220,7 +1275,7 @@ class Verify(Base):
         for end in ("\n", "\r\n"):
             path = self.write("docs/x.md", f"# X{end}{end}Specs: SPC-001")
             self.assertEqual(self.es("doc", "docs/x.md", "src/a.py").returncode, 0)
-            self.assertEqual(path.read_bytes().decode().splitlines(), ["# X", "", "Specs: SPC-001", "Files: src/a.py"])
+            self.assertEqual(path.read_bytes().decode().splitlines(), ["# X", "", "Specs: SPC-001", "", "## Files", "- src/a.py"])
 
     def test_doc_creates_the_model_unless_docs_has_its_own_format(self):
         self.repo()
@@ -1228,11 +1283,12 @@ class Verify(Base):
         self.write("a.py", "x\n")
         self.assertEqual(self.es("doc", "docs/links.md", "SPC-001", "a.py").returncode, 0)
         text = (self.root / "docs/links.md").read_text(encoding="utf-8")
-        self.assertTrue(text.startswith("# <Feature>\n\nSpecs: SPC-001\nFiles: a.py\n\n## Purpose\n<"), text)
+        self.assertTrue(text.startswith("# <Feature>\n\nSpecs: SPC-001\n\n## Purpose\n<"), text)
+        self.assertTrue(text.endswith(">\n\n## Files\n- a.py\n"), text)
         self.assertEqual([line for line in text.splitlines() if line.startswith("## ")],
-                         ["## Purpose", "## Behavior", "## Limits"])
+                         ["## Purpose", "## Behavior", "## Limits", "## Files"])
         self.assertEqual(self.es("doc", "docs/links.txt", "a.py").returncode, 0)
-        self.assertEqual((self.root / "docs/links.txt").read_text(encoding="utf-8"), "Files: a.py\n")
+        self.assertEqual((self.root / "docs/links.txt").read_text(encoding="utf-8"), "## Files\n- a.py\n")
 
         for committed in (False, True):
             with self.subTest(committed=committed):
@@ -1243,7 +1299,7 @@ class Verify(Base):
                 if committed:
                     self.commit("docs: guide")
                 self.assertEqual(self.es("doc", "docs/links.md", "a.py").returncode, 0)
-                self.assertEqual((self.root / "docs/links.md").read_text(encoding="utf-8"), "Files: a.py\n")
+                self.assertEqual((self.root / "docs/links.md").read_text(encoding="utf-8"), "## Files\n- a.py\n")
                 self.assertEqual(self.es("check", "docs/links.md").returncode, 0)
                 self.assertEqual(self.js("commit", "--type", "docs", "--message", "m", "docs/links.md")[0], 0)
 

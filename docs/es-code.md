@@ -1,7 +1,6 @@
 # es-code
 
 Specs: EAS-001, SPC-003
-Files: skills/es-code/SKILL.md, skills/es-init/templates/proofs.md, skills/es-init/texts/code/api.md, skills/es-init/texts/code/base.md, skills/es-init/texts/code/command.md, skills/es-init/texts/code/general.md, skills/es-init/texts/code/integration.md, skills/es-init/texts/code/migration.md, skills/es-init/texts/code/prompt-eval.md, skills/es-init/texts/code/ui.md, skills/es-init/texts/code/unit.md, skills/es-init/texts/order/bug.md, skills/es-init/texts/order/general.md, skills/es-init/texts/order/new.md, skills/es-init/texts/order/no-code.md, skills/es-init/texts/order/refactor.md, skills/es-init/texts/help/cleanup.md, skills/es-init/texts/help/subagents.md, skills/es-init/scripts/es.py, tests/test_es.py, research/sources.md, skills/es-init/texts/documents/code.md
 
 ## Purpose
 For whoever has a spec: `es-code <ID>` implements it and records a proof for every acceptance criterion.
@@ -41,3 +40,27 @@ After a commit that includes `proofs.md`, the next step printed is `es-verify <I
 
 ## Limits
 - It does not change the proof type or method the spec chose.
+
+## Files
+- research/sources.md
+- skills/es-code/SKILL.md
+- skills/es-init/scripts/es.py
+- skills/es-init/templates/proofs.md
+- skills/es-init/texts/code/api.md
+- skills/es-init/texts/code/base.md
+- skills/es-init/texts/code/command.md
+- skills/es-init/texts/code/general.md
+- skills/es-init/texts/code/integration.md
+- skills/es-init/texts/code/migration.md
+- skills/es-init/texts/code/prompt-eval.md
+- skills/es-init/texts/code/ui.md
+- skills/es-init/texts/code/unit.md
+- skills/es-init/texts/documents/code.md
+- skills/es-init/texts/help/cleanup.md
+- skills/es-init/texts/help/subagents.md
+- skills/es-init/texts/order/bug.md
+- skills/es-init/texts/order/general.md
+- skills/es-init/texts/order/new.md
+- skills/es-init/texts/order/no-code.md
+- skills/es-init/texts/order/refactor.md
+- tests/test_es.py
