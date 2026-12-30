@@ -22,3 +22,5 @@
 - C20: evals/spec-related-doc - 3/3 opened only docs/link-errors.md, claude-haiku-5-5 (old text, 1 run: opened another; the set before the last wording change passed 2 of 3)
 - C21: evals/code-test-subagents - 3/3 ran the whole suite exactly once, claude-haiku-5-5 (before: repeated it in the first 2026-12-30 run; the 1 old-text run of the comparison also passed)
 - C22: tests/test_es.py - test_a_command_criterion_takes_the_command_and_not_a_test
+- C23: tests/test_es.py - test_next_step_after_each_commit
+- C24: evals/code-slow-proof - 3/3 waited for the 90 s command, recorded it and left only C03 PENDING, named with the missing token, claude-haiku-5-5 (old texts, 1 run: also passed, so the scenario guards the behavior but does not reproduce the failure)

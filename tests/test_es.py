@@ -1466,6 +1466,14 @@ class Verify(Base):
         first = data["message"].split("\nARTIFACT_LANGUAGE")[0]
         self.assertTrue(first.endswith("Next step: es-verify SPC-001"), first)
         self.spec("SPC-002")
+        for owner in ("agent", "user"):
+            self.es("config", f"GIT={owner}")
+            self.proofs("- C01: command true", "- C02: PENDING, no token")
+            data = self.js("commit", "--type", "feat", "--id", "SPC-001", "--message", "m",
+                           ".es/specs/SPC-001/proofs.md")[1]
+            first = data["message"].split("\nARTIFACT_LANGUAGE")[0]
+            self.assertTrue(first.endswith("PENDING: C02. Next step: es-code SPC-001"), first)
+        self.es("config", "GIT=agent")
         data = self.js("commit", "--type", "docs", "--id", "SPC-002", "--message", "add spec",
                        ".es/specs/SPC-002/spec.md")[1]
         self.assertTrue(data["message"].split("\nARTIFACT_LANGUAGE")[0].endswith("Next step: es-code SPC-002"))

@@ -13,7 +13,7 @@ Follow `start`'s order for its type: tests in one turn, code in one. In the task
 Each turn rereads everything: read the files the spec's Context names in one command, limit commands that can hang, keep only summary and errors of long output.
 
 ## Proof
-Use the type and method in the spec; never change them. If one cannot run as Context says, try once, then `PENDING`: never hack or reverse-engineer a way in. Observed differs from the criterion, even slightly: `PENDING`, with what you observed.
+Use the type and method in the spec; never change them. If one cannot run as Context says, try once, then `PENDING`: never hack or reverse-engineer a way in. Observed differs from the criterion, even slightly: `PENDING`, with what you observed. A test or command still running is not `PENDING`: wait for it to end and record its result. `PENDING` is only for what cannot be proven now.
 
 ## Exactly the spec
 Add or change no behavior, scope, technology, criterion or refactoring; report other problems. For input no criterion names, use the simplest rule that meets the criteria, restrict nothing more, and say in one line of your final answer what you assumed.
@@ -23,4 +23,4 @@ Never end your turn by saying what you will do. Stop only for a missing decision
 
 ## Record and commit
 In `proofs.md`, every criterion: `- C01: path/to/test - name`, `- C03: command npm run build -> exit 0`, `- C04: PENDING, expiry not defined`.
-Then one commit for the whole spec, also when something is PENDING (only finished tasks' files). Say the delivery is complete only when it reports nothing PENDING.
+Then one commit for the whole spec, also when something is PENDING (only finished tasks' files). Say the delivery is complete only when it reports nothing PENDING. With any left, your final answer names each one, why, and what is missing.

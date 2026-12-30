@@ -25,3 +25,11 @@ In `code-test-subagents`, the suite ran, `tools/check.py` failed, and after addi
 ### FIX-005 — A command criterion is recorded with a test instead of the command
 
 In `code-mixed-proofs`, C04 is a `command` criterion and `proofs.md` cites a test that runs it, not the command line. The tool accepted the record at commit.
+
+### FIX-006 — es-code keeps its own characterization tests
+
+In one of 3 runs of `code-refactor-tests` with claude-haiku-5-5 (2026-12-30), the extra characterization tests stayed in the delivery, although the cleanup deletes them unless they cover a business rule with no other test.
+
+### FIX-007 — es-code builds behavior for a value nobody defined
+
+In one of 3 runs of `code-hidden-gap` with claude-haiku-5-5 (2026-12-30), es-code added a required `limit` argument to `Store` while the limit had no value. The same run built the path of `proofs.md` by hand, and `commit` left the file out without failing.

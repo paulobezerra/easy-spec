@@ -791,7 +791,7 @@ def make_commit(root, kind, item_id, message, files, footers=()):
               if Path(f).name == "proofs.md" and ".es" in Path(f).parts]
     after = f" Next step: es-code {item_id or spec_of[0]}" if kind == "docs" and spec_of and not proven else ""
     if proven:
-        after = f" Next step: es-verify {item_id or proven[0]}"
+        after = f" Next step: es-{'code' if pending else 'verify'} {item_id or proven[0]}"
     if problems:
         return {"commit": None, "action": "none", "errors": problems, "pending": pending,
                 "message": "\n".join(["Nothing was committed. Fix these and run it again:",

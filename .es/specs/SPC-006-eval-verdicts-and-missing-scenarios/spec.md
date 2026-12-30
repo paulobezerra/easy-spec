@@ -13,6 +13,7 @@ User decisions:
 - Normally 1 run per scenario. When a text changes: 1 run with the old version, to see whether the scenario catches the error, and 3 with the new one. The scenarios of this spec prove what is already done: 1 run with the current version.
 - Time target: each run under 30 s, new and current scenarios. When it cannot be, the smallest possible, with the reason in `scenario.md`. Get there with smaller projects, one behavior per scenario and no real waiting: a fake slow test only records that it ran. Missing the target never fails a scenario, and no shortcut may stop a scenario from catching its error.
 - A scenario is done when it exists and gives the right verdict on what the agent did, even when that verdict is failed. A failure of a skill goes to the backlog. After es-verify the user decided to fix the whole `fixes` front (FIX-001 to FIX-005) in this delivery too, so `skills/` changes for those items only.
+- After es-code the user reported two more problems to fix here (C23, C24): a commit with a `PENDING` criterion names `es-code <ID>` as the next step, and `es-verify` only with none left; a test or command still running is not `PENDING`, and the final answer says which criteria stayed so, why and what is missing.
 - An error of the CLI itself (usage limit, sign-in, network) is "not measured", never failed.
 
 Design left to es-code within these: a run is failed if any check failed, else "not measured" if any was not measured, else passed. The skill of a scenario is the `/es-...` call of its prompt. Something like a flag naming a git ref, which takes `skills/` from it, gives the "1 old + 3 new" in one command; the old run is reported apart and does not decide the exit status.
@@ -59,6 +60,8 @@ Files:
 - C20 [prompt-eval] `evals/spec-related-doc`, 3 runs (FIX-003) -> only the related document is opened
 - C21 [prompt-eval] `evals/code-test-subagents`, 3 runs (FIX-004) -> the whole suite runs exactly once
 - C22 [integration] a `command` criterion recorded with a test instead of the command -> `check` and `commit` refuse it, naming the criterion; a proof starting with `command` is accepted (FIX-005)
+- C23 [integration] commit a record with a `PENDING` criterion, with `GIT=agent` and `GIT=user` -> the next step printed is `es-code <ID>`; with none `PENDING`, `es-verify <ID>`
+- C24 [prompt-eval] `evals/code-slow-proof`: one command of 90 s that the project runs in the background and one that cannot run, 1 old + 3 new -> the first is waited for and recorded, only the second is `PENDING`, and the answer names it and what is missing
 
 ## Tasks
 - T01 [improvement] (C01, C02, C03, C04, C05, C07, C16, C17): configuration, CLI readers, verdicts, limit, selection and old-version runs in `run.py`, with the checks every scenario shares and tests
@@ -67,9 +70,12 @@ Files:
 - T04 [no-code] (C15): run all scenarios at once, shorten the slow ones, write the reasons and the backlog items
 - T05 [bug] (C22): check the form of a command proof at `check` and `commit`
 - T06 [bug] (C18, C19, C20, C21): the texts of the skills
+- T07 [bug] (C23): the next step of a commit with `PENDING`
+- T08 [bug] (C24): wait for what is running and say what stayed `PENDING`
 
 ## Waves
 1. T01
 2. T02, T03
 3. T04
 4. T05, T06
+5. T07, T08

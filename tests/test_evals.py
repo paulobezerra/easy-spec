@@ -215,7 +215,7 @@ class Scenarios(unittest.TestCase):
 
     def test_no_untouched_project_passes(self):
         names = sorted(p.parent.name for p in EVALS.glob("*/scenario.md"))
-        self.assertEqual(len(names), 16)
+        self.assertEqual(len(names), 17)
         for name in names:
             with self.subTest(name):
                 output, verdict = self.judged(name)
