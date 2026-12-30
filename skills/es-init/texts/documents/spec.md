@@ -1,0 +1,1 @@
+Pick by title the documents related to the request and open only those, in one command. Start from the files they list instead of searching the project. Cite no document by hand in the spec and do not check them against the code: that is es-verify's work.

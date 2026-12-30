@@ -1321,5 +1321,83 @@ class Verify(Base):
             self.assertEqual(code, 0, data)
 
 
+class Documents(Base):
+    """docs/ as a shortcut to the code: listed by `spec`, crossed with the cited files by `start`."""
+
+    def output(self, *args):
+        result = self.es(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_spec_lists_every_document_with_title_and_files(self):
+        self.project()
+        before = self.output("spec", "improvement")
+        self.write("docs/fees.md", "# Late fees\n\nSpecs: SPC-001\nFiles: src/fees.py, src/rules/\n")
+        self.write("docs/api/guide.rst", "# Guide\n")
+        self.write("docs/notes.txt", "Just text.\n")
+        self.write("docs/bare.md", "Files: src/gone.py\n")
+        self.write("docs/broken.md", "# Caf\u00e9\n", encoding="latin-1")
+        self.write("docs/logo.png", "png")
+        shown = self.output("spec", "improvement")
+        self.assertTrue(shown.startswith(before), shown)
+        self.assertTrue(shown.endswith("\n" + "\n".join((
+            "docs/api/guide.rst \u2014 Guide",
+            "docs/bare.md (Files: src/gone.py)",
+            "docs/broken.md",
+            "docs/fees.md \u2014 Late fees (Files: src/fees.py, src/rules/)",
+            "docs/notes.txt",
+        )) + "\n"), shown)
+
+    def test_spec_list_says_how_to_use_the_documents(self):
+        self.project()
+        self.write("docs/fees.md", "# Late fees\n")
+        shown = self.output("spec", "bug")
+        for expected in ("Pick by title the documents related to the request and open only those, in one command.",
+                         "Start from the files they list instead of searching the project.",
+                         "Cite no document by hand in the spec", "do not check them against the code"):
+            self.assertIn(expected, shown)
+
+    def test_spec_without_documents_prints_nothing_about_them(self):
+        self.project()
+        before = self.output("spec", "new")
+        self.assertTrue(before.endswith("\nARTIFACT_LANGUAGE=en\n"), before[-200:])
+        self.assertNotIn("documents in docs/", before)
+        (self.root / "docs").mkdir()
+        self.assertEqual(self.output("spec", "new"), before)
+        self.write("docs/logo.png", "png")
+        self.assertEqual(self.output("spec", "new"), before)
+
+    def cite(self):
+        """A spec citing a file, one under a folder, one with a line number, and documents about them."""
+        self.project()
+        for name in ("lib/fees.js", "src/deep/a.py", "tool.py", "other.py"):
+            self.write(name, "x\n")
+        self.spec(text=SPEC.format(id="SPC-001").replace(
+            "Demo.", "- `lib/fees.js`: change.\n- src/deep/a.py, read. See tool.py:12.\n- fees.js alone."))
+
+    def test_start_names_the_documents_about_the_cited_files(self):
+        self.cite()
+        for name, files in (("fees", "lib/fees.js, src/"), ("folder", "src/"), ("tool", "tool.py"),
+                            ("other", "other.py"), ("none", "")):
+            self.write(f"docs/{name}.md", f"# About {name}\n\n" + (f"Files: {files}\n" if files else ""))
+        shown = self.output("start", "SPC-001")
+        for name in ("fees", "folder", "tool"):
+            self.assertEqual(shown.count(f"docs/{name}.md \u2014 About {name}\n"), 1, shown)
+        self.assertNotIn("docs/other.md", shown)
+        self.assertNotIn("docs/none.md", shown)
+        self.assertIn("Together with the spec's files, open only the documents below whose title relates to the "
+                      "spec, or none: a shortcut to understand and find the code. Do not check them against it.",
+                      shown)
+
+    def test_start_without_related_documents_prints_nothing_about_them(self):
+        self.cite()
+        before = self.output("start", "SPC-001")  # the first call also creates the record
+        before = self.output("start", "SPC-001")
+        self.assertNotIn("docs/", before)
+        self.write("docs/other.md", "# About other\n\nFiles: other.py\n")
+        self.write("docs/broken.md", "# Caf\u00e9\n", encoding="latin-1")
+        self.assertEqual(self.output("start", "SPC-001"), before)
+
+
 if __name__ == "__main__":
     unittest.main()

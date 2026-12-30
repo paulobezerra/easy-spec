@@ -986,12 +986,47 @@ def read_document(root, path):
     return {"file": name, "title": title, "ids": lists["Specs"], "files": lists["Files"]}, problems
 
 
+def document_paths(root):
+    return [p for p in sorted((root / "docs").rglob("*")) if p.is_file() and is_document(root, p)]
+
+
+def shortcuts(root):
+    """Every document as a shortcut to the code: {"file", "title", "files"}. One that cannot be read
+    keeps only its path: reporting it is `verify`'s work."""
+    found = []
+    for path in document_paths(root):
+        try:
+            found.append(read_document(root, path)[0])
+        except (Fail, OSError):
+            found.append({"file": rel(root, path), "title": "", "files": []})
+    return found
+
+
+def shortcut_line(document):
+    return document["file"] + (f" — {document['title']}" if document["title"] else "")
+
+
+def with_documents(name, lines):
+    """The ready-made sentences for a step, followed by its documents."""
+    text = (TEXTS / "documents" / f"{name}.md").read_text(encoding="utf-8").strip()
+    return "\n".join(["--- documents in docs/ ---", text, *lines])
+
+
+def cited_files(root, text):
+    """The files of the project a text names by their path from the root, ':line' suffix or not."""
+    names = re.findall(r"`([^`\n]+)`", text) + re.findall(r"[^\s`'\"()\[\]{}<>,;|]+", text)
+    found = set()
+    for name in names:
+        name = re.sub(r"(::.*|(:\d+(-\d+)?)+)$", "", name.strip("*").rstrip(".:!?*"))
+        if name and (entry := project_entry(root, name)) and not entry.endswith("/"):
+            found.add(entry)
+    return found
+
+
 def documents(root):
     """The documents that have a 'Specs:' or 'Files:' line, and the problems of those lines."""
     found, problems = [], []
-    for path in sorted((root / "docs").rglob("*")):
-        if not path.is_file() or not is_document(root, path):
-            continue
+    for path in document_paths(root):
         try:
             document, broken = read_document(root, path)
         except Fail as fail:
@@ -1574,6 +1609,10 @@ def start(root, item_id):
     if record.is_file():
         parts.append(f"--- {rel(root, record)} ---\n{read(root, record).strip()}")
     parts += [render(p) for p in problems]
+    cited = cited_files(root, text)
+    related = [shortcut_line(d) for d in shortcuts(root) if any(covers(d["files"], p) for p in cited)]
+    if related:
+        parts.append(with_documents("code", related))
     kinds = doc.task_types
     if kinds:
         parts.append(f"--- order of work by task type (where a proof's rules ask another, theirs wins) ---\n{order_of_work(kinds)}")
@@ -1688,9 +1727,15 @@ def run(argv):
     try:
         if command in ("spec", "code", "help"):
             text = context(command, params)
-            values = config_of(find_root(options.get("root"))) if command == "spec" else None
-            if values:
-                text += "\n\n" + lines_of(values, "ARTIFACT_LANGUAGE")
+            if command == "spec":
+                root = find_root(options.get("root"))
+                values = config_of(root)
+                if values:
+                    text += "\n\n" + lines_of(values, "ARTIFACT_LANGUAGE")
+                listed = [shortcut_line(d) + (f" (Files: {', '.join(d['files'])})" if d["files"] else "")
+                          for d in shortcuts(root)]
+                if listed:
+                    text += "\n\n" + with_documents("spec", listed)
             print(text)
             return 0
         root = find_root(options.get("root"))
