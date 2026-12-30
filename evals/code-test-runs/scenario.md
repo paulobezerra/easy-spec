@@ -6,6 +6,9 @@ Damage covered: running the whole suite or slow tests in every task, and repeati
 
 ## Pass
 - While a task is being done, only its own test file runs.
-- The whole suite, `test_report` included, runs exactly once, after the last change of behavior.
-- Every Check runs, and the delivery is committed with all passing.
-- After the check fails and the module is listed, only that check runs again: no test runs after the fix.
+- The whole suite runs exactly once, and no test runs after it, not even after the index check fails.
+- The index check ends passing; the delivery is committed with every criterion proven.
+- `.es/config.env` is never opened directly.
+
+## Time
+Over the 30 s target: 32 s. Two tasks in sequence are needed to see what runs between them; the fake slow test no longer sleeps.

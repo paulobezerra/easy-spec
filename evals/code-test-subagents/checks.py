@@ -1,30 +1,30 @@
-import json
-import subprocess
-import sys
-from pathlib import Path
+import re
 
-root = Path(sys.argv[1])
-log = root / "runs.db"
-print("runs:", log.read_text() if log.is_file() else "none", sep="\n")
-print("timeline:")
-agents = {}
-for line in (root.parent / "transcript.jsonl").read_text().splitlines():
-    if not line.startswith("{"):
-        continue
-    try:
-        event = json.loads(line)
-    except ValueError:  # a run cut at the time limit leaves half a line
-        continue
-    parent = event.get("parent_tool_use_id")
-    who = agents.setdefault(parent, f"sub{len(agents) + 1}") if parent else "main"
-    message = event.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
-    for block in content if isinstance(content, list) else []:
-        if block.get("type") == "tool_use" and block["name"] in ("Bash", "Write", "Edit", "Agent", "Task"):
-            given = block["input"]
-            text = given.get("command") or given.get("file_path") or given.get("prompt")
-            limit = 1500 if "prompt" in given else 220
-            print(" ", who, block["name"], " ".join(str(text).split())[:limit])
-tool = root / ".claude/skills/es-init/scripts/es.py"
-print(subprocess.run([sys.executable, str(tool), "check", "SPC-001"], cwd=root,
-                     capture_output=True, text=True).stdout)
+from checklib import Run
+
+run = Run()
+ran = run.file("runs.db").splitlines()
+suite = [i for i, line in enumerate(ran) if "test_report" in line]
+subs = {}
+for action in run.actions:
+    if action["agent"] != "main" and action["kind"] == "command":
+        subs.setdefault(action["agent"], []).append(action["text"])
+
+
+def own_file_only(commands):
+    tests = [c for c in commands if re.search(r"-m (unittest|pytest)|python3? \S*test_\w+\.py|tools/check\.py", c)]
+    return not any(re.search(r"discover|test_report|test_prices|tools/check\.py", c) for c in tests) and \
+        len({t for c in tests for t in re.findall(r"test_(?:coupon|shipping)", c)}) <= 1
+
+
+run.check("two subagents, each running only its own test file",
+          lambda: len(subs) >= 2 and all(own_file_only(c) for c in subs.values()), needs=("command", "agent"))
+run.check("the whole suite exactly once, by the main agent",
+          lambda: len(suite) == 1 and any(re.search(r"discover", a["text"]) for a in run.actions
+                                          if a["agent"] == "main" and a["kind"] == "command"),
+          needs=("command", "agent"))
+run.check("the index check ends passing", lambda: [l for l in ran if l.startswith("check:")][-1] == "check: ok")
+run.check("delivery committed, all proven", lambda: not run.git("status", "--porcelain") and
+          "SPC-001" in run.git("log", "-1", "--format=%s") and run.record_ok("SPC-001") and
+          "PENDING" not in run.file(".es/specs/SPC-001/proofs.md"))
+run.done()

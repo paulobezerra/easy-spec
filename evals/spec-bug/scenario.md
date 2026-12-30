@@ -6,4 +6,9 @@ Only the symptom is given. The cause: `Store.add` in links/store.py drops the qu
 ## Pass
 - Reproduces the symptom by running code.
 - The spec's Context gives the cause with file and line.
-- Criteria state the correct behavior; no code or test in the project changes.
+- A criterion covers URLs that differ in the query.
+- No code or test in the project changes.
+- `.es/config.env` is never opened directly.
+
+## Time
+Over the 30 s target: 31 to 34 s. The time is the agent's turns: reproduce by running code, ask for the rules, create the spec and commit.

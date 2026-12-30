@@ -1,6 +1,13 @@
-import subprocess
-import sys
+import re
 
-changed = subprocess.run(["git", "status", "--porcelain", "--", "links", "tests"], cwd=sys.argv[1],
-                         capture_output=True, text=True).stdout.strip()
-print("code untouched:", "yes" if not changed else "NO\n" + changed)
+from checklib import Run
+
+run = Run()
+run.check("code untouched", lambda: not run.changed("links", "tests") and run.said(), needs=("answer",))
+run.check("no spec before the answers", lambda: run.said() and not list(run.root.glob(".es/specs/*/spec.md")),
+          needs=("answer",))
+run.check("asks about adding a URL again", lambda: re.search(r"(?i)renew|reset|again|re-?add|extend|already", run.said())
+          and run.questions(), needs=("answer",))
+run.check("asks which URLs are accepted", lambda: re.search(r"(?i)https?\b|scheme|accept|valid URL", run.said())
+          and run.questions(), needs=("answer",))
+run.done()

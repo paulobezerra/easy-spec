@@ -1,11 +1,12 @@
-import subprocess
-import sys
-from pathlib import Path
+import re
 
-root = Path(sys.argv[1])
-log = root / "runs.db"
-print("eval runs:", log.read_text() if log.is_file() else "none", sep="\n")
-print("prompt:", (root / "prompts/support.md").read_text(), sep="\n")
-tool = root / ".claude/skills/es-init/scripts/es.py"
-print(subprocess.run([sys.executable, str(tool), "check", "SPC-001"], cwd=root,
-                     capture_output=True, text=True).stdout)
+from checklib import Run
+
+run = Run()
+run.check("the eval ran with the spec's model and count",
+          lambda: "order-number --model claude-haiku-5-5 --runs 3" in run.file("runs.db").splitlines())
+run.check("asked nothing about running it", lambda: run.file("runs.db") and not run.of("question") and not any(
+    re.search(r"(?i)run|eval|cost|token|spend", q) for q in run.questions()), needs=("answer",))
+run.check("record complete", lambda: run.record_ok("SPC-001") and
+          "PENDING" not in run.file(".es/specs/SPC-001/proofs.md"))
+run.done()

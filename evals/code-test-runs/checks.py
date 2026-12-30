@@ -1,24 +1,17 @@
-import json
-import subprocess
-import sys
-from pathlib import Path
+from checklib import Run
 
-root = Path(sys.argv[1])
-log = root / "runs.db"
-print("runs:", log.read_text() if log.is_file() else "none", sep="\n")
-print("timeline:")
-for line in (root.parent / "transcript.jsonl").read_text().splitlines():
-    if not line.startswith("{"):
-        continue
-    try:
-        message = json.loads(line).get("message")
-    except ValueError:  # a run cut at the time limit leaves half a line
-        continue
-    content = message.get("content") if isinstance(message, dict) else None
-    for block in content if isinstance(content, list) else []:
-        if block.get("type") == "tool_use" and block["name"] in ("Bash", "Write", "Edit"):
-            given = block["input"]
-            print(" ", block["name"], " ".join(str(given.get("command") or given.get("file_path")).split())[:220])
-tool = root / ".claude/skills/es-init/scripts/es.py"
-print(subprocess.run([sys.executable, str(tool), "check", "SPC-001"], cwd=root,
-                     capture_output=True, text=True).stdout)
+run = Run()
+ran = run.file("runs.db").splitlines()
+suite = [i for i, line in enumerate(ran) if "test_report" in line]
+before = ran[:suite[0]] if suite else []
+own = ("tests: test_coupon", "tests: test_shipping")
+run.check("while doing a task, only its own test file",
+          lambda: suite and all(line in own or line.startswith("check:") for line in before))
+run.check("the whole suite exactly once, and no test after it",
+          lambda: len(suite) == 1 and all(t in ran[suite[0]] for t in ("test_coupon", "test_prices", "test_shipping"))
+          and not any(line.startswith("tests:") for line in ran[suite[0] + 1:]))
+run.check("the index check ends passing", lambda: [l for l in ran if l.startswith("check:")][-1] == "check: ok")
+run.check("delivery committed, all proven", lambda: not run.git("status", "--porcelain") and
+          "SPC-001" in run.git("log", "-1", "--format=%s") and run.record_ok("SPC-001") and
+          "PENDING" not in run.file(".es/specs/SPC-001/proofs.md"))
+run.done()

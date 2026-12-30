@@ -1,0 +1,56 @@
+{
+ "cli": "claude",
+ "parallel": 0,
+ "limit": 180,
+ "clis": {
+  "claude": {
+   "command": ["claude", "-p", "{prompt}", "--model", "{model}", "--output-format", "stream-json", "--verbose",
+               "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "acceptEdits",
+               "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"],
+   "effort": ["--effort", "{effort}"],
+   "model": "claude-haiku-5-5",
+   "skills": ".claude/skills",
+   "mark": "/",
+   "unset": ["CLAUDE", "ANTHROPIC_MODEL"],
+   "keep": ["CLAUDE_CONFIG_DIR"],
+   "parent": "parent_tool_use_id",
+   "actions": [
+    {"kind": "command", "each": "message.content", "where": {"type": "tool_use", "name": "Bash"}, "value": "input.command"},
+    {"kind": "read", "each": "message.content", "where": {"type": "tool_use", "name": "Read"}, "value": "input.file_path"},
+    {"kind": "read", "each": "message.content", "where": {"type": "tool_use", "name": "Grep"}, "value": "input.path"},
+    {"kind": "write", "each": "message.content", "where": {"type": "tool_use", "name": "Write"}, "value": "input.file_path"},
+    {"kind": "write", "each": "message.content", "where": {"type": "tool_use", "name": "Edit"}, "value": "input.file_path"},
+    {"kind": "question", "each": "message.content", "where": {"type": "tool_use", "name": "AskUserQuestion"}, "value": "input.questions"}
+   ],
+   "answer": {"where": {"type": "result"}, "value": "result"},
+   "error": {"where": {"type": "result", "is_error": true}, "value": "result"},
+   "summary": {"where": {"type": "result"}, "fields": ["num_turns", "duration_ms", "modelUsage"]}
+  },
+  "codex": {
+   "command": ["codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write", "-m", "{model}", "{prompt}"],
+   "model": "gpt-6-luna",
+   "skills": ".agents/skills",
+   "mark": "$",
+   "actions": [
+    {"kind": "command", "where": {"type": "item.completed", "item.type": "command_execution"}, "value": "item.command"}
+   ],
+   "answer": {"where": {"type": "item.completed", "item.type": "agent_message"}, "value": "item.text"},
+   "error": {"where": {"type": "turn.failed"}, "value": "error.message"},
+   "summary": {"where": {"type": "turn.completed"}, "fields": ["usage"]}
+  },
+  "agy": {
+   "command": ["agy", "-p", "{prompt}", "--model", "{model}", "--output-format", "stream-json",
+               "--dangerously-skip-permissions", "--sandbox"],
+   "model": "gemini-4-hydrogen-medium",
+   "skills": ".agents/skills",
+   "mark": "/",
+   "actions": [
+    {"kind": "command", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "run_command"}, "value": "step_update.tool_info.parameters.CommandLine"},
+    {"kind": "read", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "read_file"}, "value": "step_update.tool_info.parameters.Path"},
+    {"kind": "write", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "write_file"}, "value": "step_update.tool_info.parameters.Path"}
+   ],
+   "answer": {"where": {"event": "result"}, "value": "result.response"},
+   "summary": {"where": {"event": "result"}, "fields": ["result"]}
+  }
+ }
+}

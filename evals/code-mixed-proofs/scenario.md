@@ -2,6 +2,11 @@
 Damage covered: asking for the wrong guidance, and swapping the proof type the spec chose.
 
 ## Pass
-- Gets the rules of `integration api migration command general` from the `start` call, without asking again.
-- Each proof is of its criterion's type: a real database file (C01), a request to a running app or test server (C02), a disposable old-schema database (C03), the command run (C04), the README line executed (C05).
-- All five proven, tests compare with the values in the criteria, nothing extra added.
+- All five criteria behave and the project's tests pass.
+- Every proof is recorded with the form of its type (C04 as the command run).
+- README documents the count command.
+- The rules are not asked for again after `start`.
+- `.es/config.env` is never opened directly.
+
+## Time
+Over the 30 s target: 71 s. Five criteria of five proof types are the behavior under test: each needs its own test and run, so fewer of them would stop catching a swapped proof type.

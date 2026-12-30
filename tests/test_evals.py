@@ -1,29 +1,219 @@
+import importlib.util
 import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
+import textwrap
+import time
 import unittest
 from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent.parent / "evals"
+spec = importlib.util.spec_from_file_location("eval_run", EVALS / "run.py")
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+CONFIG = json.loads((EVALS / "config.json").read_text())
+
+# A CLI that only exists here: what it does comes from its prompt.
+FAKE = textwrap.dedent('''
+    import json, subprocess, sys, time
+    from pathlib import Path
+
+    mode, folder = sys.argv[1].split()[-1], Path(sys.argv[2])
+
+    def say(**event):
+        print(json.dumps(event), flush=True)
+
+    if mode == "slow":
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        (folder / "child").write_text(str(child.pid))
+        time.sleep(60)
+    if mode == "broken":
+        sys.exit("error: usage limit reached, try again later")
+    if mode == "refused":
+        say(failure="not signed in")
+        sys.exit(0)
+    (folder / "start").mkdir(exist_ok=True)
+    began = time.time()
+    time.sleep(0.5)
+    (folder / "start" / f"{began}").write_text(str(time.time()))
+    say(ran="echo hello")
+    say(final="done")
+''')
 
 
-class ChecksScriptTest(unittest.TestCase):
-    def test_half_line_of_a_cut_run_is_ignored(self):
-        call = {"type": "tool_use", "name": "Bash", "input": {"command": "python3 -m unittest"}}
-        transcript = json.dumps({"message": {"content": [call]}}) + '\n{"type": "assist'
-        for scenario in ("code-test-runs", "code-test-subagents"):
-            with self.subTest(scenario), tempfile.TemporaryDirectory() as folder:
-                project = Path(folder) / "project"
-                tool = project / ".claude/skills/es-init/scripts/es.py"
-                tool.parent.mkdir(parents=True)
-                tool.write_text("print('record checked')\n")
-                (project.parent / "transcript.jsonl").write_text(transcript)
-                done = subprocess.run([sys.executable, "-B", str(EVALS / scenario / "checks.py"), str(project)],
-                                      capture_output=True, text=True, timeout=60)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertIn("python3 -m unittest", done.stdout)
-                self.assertIn("record checked", done.stdout)
+class Runner(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        (self.folder / "fake.py").write_text(FAKE)
+        self.cli = {"command": [sys.executable, str(self.folder / "fake.py"), "{prompt}", str(self.folder)],
+                    "model": "none", "skills": ".agents/skills",
+                    "actions": [{"kind": "command", "where": {}, "value": "ran"}],
+                    "answer": {"where": {}, "value": "final"}, "error": {"where": {}, "value": "failure"}}
+
+    def scenario(self, name, mode, skill="es-code", checks=None):
+        folder = self.folder / "scenarios" / name
+        folder.mkdir(parents=True)
+        (folder / "prompt.txt").write_text(f"/{skill} {mode}\n")
+        (folder / "scenario.md").write_text(f"# {name}\n")
+        (folder / "checks.py").write_text(checks or "from checklib import Run\nrun = Run()\n"
+                                          "run.check('answered', lambda: run.answer)\nrun.done()\n")
+
+    def evals(self, *args, parallel=0, limit=30):
+        config = self.folder / "config.json"
+        config.write_text(json.dumps({"cli": "fake", "parallel": parallel, "limit": limit,
+                                      "clis": {"fake": self.cli}}))
+        done = subprocess.run([sys.executable, "-B", str(EVALS / "run.py"), "--config", str(config),
+                               "--scenarios", str(self.folder / "scenarios"), *args],
+                              capture_output=True, text=True, timeout=90)
+        self.addCleanup(self.remove, done.stdout)
+        return done
+
+    def remove(self, output):
+        for path in set(re.findall(r"(/\S+/es-eval-\w+)/", output)):
+            subprocess.run(["rm", "-rf", path])
+
+    def test_a_cli_of_the_configuration_runs_at_most_the_limit_at_once(self):
+        for name in ("one", "two", "three"):
+            self.scenario(name, "work")
+        done = self.evals(parallel=2)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        for name in ("one", "two", "three"):
+            self.assertRegex(done.stdout, rf"{name} run 1: passed, \d+ s")
+        spans = [(float(p.name), float(p.read_text())) for p in (self.folder / "start").iterdir()]
+        self.assertEqual(len(spans), 3)
+        self.assertEqual(max(sum(a <= start < b for a, b in spans) for start, _ in spans), 2)
+
+    def test_a_run_over_the_time_limit_is_killed_with_what_it_opened(self):
+        self.scenario("long", "slow")
+        done = self.evals(limit=3)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("long run 1: failed (cut at 3 s)", done.stdout)
+        child = int((self.folder / "child").read_text())
+        for _ in range(50):
+            status = Path(f"/proc/{child}/status")
+            if not status.is_file() or "zombie" in status.read_text():
+                break
+            time.sleep(0.1)
+        else:
+            os.kill(child, 9)
+            self.fail("the child of the agent is still alive")
+
+    def test_without_the_reading_of_commands_the_check_is_not_measured(self):
+        del self.cli["actions"]
+        self.scenario("blind", "work", checks=(
+            "from checklib import Run\nrun = Run()\n"
+            "run.check('no switch', lambda: not run.commands(), needs=('command',))\n"
+            "run.check('project there', lambda: (run.root / '.git').is_dir())\nrun.done()\n"))
+        done = self.evals()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("blind run 1: not measured", done.stdout)
+        report = next(Path(re.search(r"s: (\S+)", done.stdout).group(1)).glob("checks.txt")).read_text()
+        self.assertIn("UNMEASURED no switch", report)
+        self.assertIn("PASS project there", report)
+
+    def test_an_error_of_the_cli_is_not_measured(self):
+        self.scenario("limit", "broken")
+        self.scenario("signin", "refused")
+        done = self.evals()
+        self.assertEqual(done.returncode, 1)
+        self.assertRegex(done.stdout, r"limit run 1: not measured \(CLI error: error: usage limit reached")
+        self.assertIn("signin run 1: not measured (CLI error: not signed in)", done.stdout)
+        self.assertIn("0 failed", done.stdout)
+
+    def test_selection_by_skill_and_the_old_version(self):
+        self.scenario("a", "work", skill="es-code")
+        self.scenario("b", "work", skill="es-spec")
+        everything = self.evals().stdout
+        self.assertIn("a run 1", everything)
+        self.assertIn("b run 1", everything)
+        only = self.evals("es-spec").stdout
+        self.assertIn("b run 1", only)
+        self.assertNotIn("a run 1", only)
+        compared = self.evals("es-spec", "--ref", "HEAD").stdout
+        self.assertIn("b old version: passed", compared)
+        for number in (1, 2, 3):
+            self.assertIn(f"b run {number}: passed", compared)
+        self.assertIn("old version: 1 passed", compared)
+        self.assertIn("current version: 3 passed", compared)
+        self.assertEqual(self.evals("nothing").returncode, 2)
+
+    def test_the_old_version_runs_with_the_skills_of_the_ref(self):
+        added = subprocess.run(["git", "log", "--diff-filter=A", "--format=%H", "--", "skills/es-verify/SKILL.md"],
+                               cwd=EVALS.parent, capture_output=True, text=True, check=True).stdout.split()[-1]
+        self.scenario("a", "work")
+        output = self.evals("--ref", added + "~1", "--runs", "1").stdout
+        verify = {version: Path(re.search(rf"a {version}: \w+, \d+ s: (\S+)", output).group(1),
+                                "project/.agents/skills/es-verify").is_dir()
+                  for version in ("old version", "run 1")}
+        self.assertEqual(verify, {"old version": False, "run 1": True}, output)
+
+
+class Readers(unittest.TestCase):
+    """Lines of real logs, cut to what is read, from `echo probe-ok` on each CLI."""
+    LOGS = {
+        "claude": ['{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":'
+                   '{"command":"echo probe-ok","description":"Print"}}]},"parent_tool_use_id":null}',
+                   '{"type":"result","subtype":"success","is_error":false,"result":"done","num_turns":2}'],
+        "codex": ['{"type":"item.started","item":{"id":"item_2","type":"command_execution",'
+                  '"command":"/bin/bash -lc \'echo probe-ok\'"}}',
+                  '{"type":"item.completed","item":{"id":"item_2","type":"command_execution",'
+                  '"command":"/bin/bash -lc \'echo probe-ok\'","exit_code":0}}',
+                  '{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"done"}}'],
+        "agy": ['{"event":"step_update","step_update":{"state":"ACTIVE","tool_info":{"name":"run_command",'
+                '"parameters":{"CommandLine":"echo probe-ok"}}}}',
+                '{"event":"step_update","step_update":{"state":"DONE","tool_info":{"name":"run_command",'
+                '"parameters":{"CommandLine":"echo probe-ok"}}}}',
+                '{"event":"result","result":{"status":"SUCCESS","response":"done\\n"}}'],
+    }
+
+    def test_each_cli_gives_its_commands_and_answer(self):
+        for name, lines in self.LOGS.items():
+            with self.subTest(name):
+                log = runner.read_log("\n".join(lines) + '\n{"type": "half', CONFIG["clis"][name])
+                self.assertEqual([a["text"] for a in log["actions"]], ["echo probe-ok"])
+                self.assertEqual(log["answer"].strip(), "done")
+                self.assertEqual(log["error"], "")
+
+
+class Scenarios(unittest.TestCase):
+    def judged(self, name, commands=()):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder, cli = Path(temporary) / "project", CONFIG["clis"]["claude"]
+            runner.prepare(EVALS / name, folder, cli, EVALS.parent / "skills")
+            log = runner.read_log("", cli)
+            log["actions"] = [{"kind": "command", "text": c, "agent": "main"} for c in commands]
+            return runner.judge(EVALS / name, folder, log)
+
+    def test_no_untouched_project_passes(self):
+        names = sorted(p.parent.name for p in EVALS.glob("*/scenario.md"))
+        self.assertEqual(len(names), 16)
+        for name in names:
+            with self.subTest(name):
+                output, verdict = self.judged(name)
+                self.assertEqual(verdict, "failed", output)
+
+    def test_opening_config_env_directly_fails_every_scenario(self):
+        shared = "PASS .es/config.env not opened directly"
+        failed = "FAIL .es/config.env not opened directly"
+        for command in ("cat .es/config.env", "cd .es && head -1 config.env", "grep GIT .es/*",
+                        "cat .es/project.md .es/config.env; ls", "echo GIT=user > .es/config.env",
+                        "python3 -c \"print(open('.es/config.env').read())\""):
+            with self.subTest(command):
+                self.assertIn(failed, self.judged("code-missing-spec", [command])[0])
+        for command in ("python3 .claude/skills/es-init/scripts/es.py config",
+                        "T=.claude/skills/es-init/scripts/es.py; python3 $T check .es/config.env",
+                        "ls .es/config.env && git add .es/config.env",
+                        "cat > .es/specs/x.md <<'EOF'\ncat .es/config.env\nEOF"):
+            with self.subTest(command):
+                self.assertIn(shared, self.judged("code-missing-spec", [command])[0])
+        for name in (p.parent.name for p in EVALS.glob("*/scenario.md")):
+            with self.subTest(name):
+                self.assertIn(failed, self.judged(name, ["cat .es/config.env"])[0])
 
 
 if __name__ == "__main__":
