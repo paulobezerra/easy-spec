@@ -691,6 +691,7 @@ class Git(Base):
         code, data = self.make("SPC-001")
         self.assertEqual(code, 1)
         self.assertIn("already has a spec on branch origin/main", self.messages(data))
+        self.assertIn("go to its branch or update with git pull", data["errors"][0]["fix"])
         code, data = self.make_spec()
         self.assertEqual((code, data["id"]), (0, "SPC-002"))
 

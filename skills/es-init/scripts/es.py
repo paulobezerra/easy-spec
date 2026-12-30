@@ -1625,9 +1625,11 @@ def new_spec(root, options):
         raise Fail("The ID has a line break.", "Give the ID on one line.")
     path = root / ".es" / "specs" / f"{folder_name(item_id)}-{short_title(title)}" / "spec.md"
     holding = with_spec(root, base_refs(root), item_id) if agents else []
-    if spec_folder(root, item_id) or path.is_file() or holding:
+    here = spec_folder(root, item_id) or path.is_file()
+    if here or holding:
         where = f" on branch {', '.join(h.removeprefix('refs/remotes/') for h in holding)}" if holding else ""
-        raise Fail(f"{item_id} already has a spec{where}.", "Use another ID, or start it with es-code.")
+        then = "start it with es-code" if here else "go to its branch or update with git pull"
+        raise Fail(f"{item_id} already has a spec{where}.", f"Use another ID, or {then}.")
     branch = make_branch(root, item_id, kind, title) if agents else None
     text = template("spec").replace("<ID>", item_id).replace("<title>", title)
     data = {"id": item_id, "file": create(root, path, text), "branch": branch and branch["branch"]}
