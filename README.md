@@ -52,6 +52,23 @@ First, is it right? **Efficient:** does it solve the problem? **Effective:** doe
 
 Only then, what does it cost? **Agile:** is there a faster way? **Economical:** is it more than needed?
 
+## Benchmark
+
+Sum of 3 scenarios, each run with 3 agent CLIs: 9 runs per flow.
+
+| Flow | Tests passed | Tokens (M) | New tokens (k) | Time | Runs that committed the code |
+|---|---|---|---|---|---|
+| easy-spec | 82/87 | 8.1 | 816 | 32 min 24 s | 9 of 9 |
+| easy-spec with es-verify | 82/87 | 9.7 | 1,077 | 37 min 3 s | 9 of 9 |
+| OpenSpec | 82/87 | 11.4 | 1,149 | 35 min 55 s | 2 of 9 |
+| Spec Kit | 87/87 | 13.7 | 1,808 | 51 min 56 s | 0 of 9 |
+
+easy-spec used fewer tokens and less time than Spec Kit, with or without es-verify. Against OpenSpec, without es-verify it took about the same time with fewer new tokens; with es-verify the two are a tie.
+
+**Spec Kit passed every test. easy-spec failed 5, all in the new application built with Codex.**
+
+<sub>One run per cell (one scenario with one CLI). OpenSpec and Spec Kit were measured on 2026-12-28; easy-spec on 2026-12-29. easy-spec was tuned on these same scenarios; the others were not. Models: claude-haiku-5-5 (Claude Code), gpt-6-luna (Codex) and gemini-4-hydrogen-medium (Antigravity). New tokens leave out what was read from cache. [Full report](benchmarks/reports/2026-12-29-final-1.md).</sub>
+
 ## License
 
 [MIT](LICENSE)
