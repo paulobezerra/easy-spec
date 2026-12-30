@@ -762,6 +762,34 @@ class Git(Base):
         code, data = self.js("start", "A-9")
         self.assertEqual((code, data["branch"]), (0, "main"), data)
 
+    def test_start_finds_a_spec_that_only_the_remote_base_has(self):
+        self.repo(BASE_BRANCH="origin/main")
+        url = self.remote()
+        text = SPEC.format(id="SPC-007").replace("- T01 (", "- T01 [bug] (")
+        newest = self.push_ahead(url, ".es/specs/SPC-007-x/spec.md", text)
+        self.git("fetch", "-q")
+        main = self.git("rev-parse", "main")
+        code, data = self.js("start", "SPC-007")
+        self.assertEqual((code, data["branch"]), (0, "bugfix/SPC-007-x"), data)
+        self.assertEqual((self.current(), self.git("rev-parse", "HEAD")), ("bugfix/SPC-007-x", newest))
+        self.assertEqual(self.git("for-each-ref", "--format=%(upstream)", "refs/heads/bugfix/SPC-007-x"), "")
+        self.assertEqual(self.git("rev-parse", "main"), main)
+
+    def test_a_remote_base_without_the_setup_uses_its_local_branch(self):
+        self.repo(commit=False, BASE_BRANCH="origin/main")
+        self.remote()
+        self.git("add", ".es")
+        self.git("commit", "-qm", "setup, not pushed")
+        main = self.git("rev-parse", "main")
+        self.assertEqual(self.make("A-1")[0], 0)
+        self.spec("A-1")
+        self.git("add", ".es")
+        self.git("commit", "-qm", "A-1")
+        result = self.es("new", "spec", "--type", "new", "--title", "Short links", "--id", "A-2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("from main: the base branch 'origin/main' does not have", result.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD"), main)
+
     def commit(self, *files, kind="feat", item_id="FUN-001", message="expire links after 30 days"):
         ident = ["--id", item_id] if item_id else []
         return self.js("commit", "--type", kind, *ident, "--message", message, *files)

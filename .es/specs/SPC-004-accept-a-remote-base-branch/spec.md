@@ -13,6 +13,8 @@ Let `BASE_BRANCH` be a remote-tracking branch such as `origin/main`, fetch befor
 - The fetch runs only when `new spec` creates a branch (`GIT=agent`) and the project has a remote: of the base's remote when the base is remote, else git's default. By the user's decision, a failed fetch stops the call with nothing created.
 - The question is asked only when both branches have `.es/project.md` and `.es/config.env` committed; otherwise the one that has them is used, as today.
 - Errors keep the project's way: `Fail(message, fix)`, with git's text through `refused()`; the message of the question itself tells the agent to ask the user and rerun with `--from`, so `es-spec/SKILL.md` does not change.
+- A spec that only a remote base has is started from the base as last fetched (`start` does not fetch), on a branch named after its folder, with the prefix of its first task type.
+- While a remote base does not have the `.es` files (the setup commit not pushed) and its local counterpart does, the counterpart is the base for `new spec`.
 - `es-verify` keeps comparing with `BASE_BRANCH`, by the user's decision: on a branch born from `release/1.2`, what is only in the release also counts as changed.
 - The remote's default branch is read with `git symbolic-ref --short refs/remotes/origin/HEAD` (run here: `origin/main`).
 - No proof run for what the agent does in `es-init` (no eval): C09 proves only the text that asks for it.
@@ -28,14 +30,20 @@ Let `BASE_BRANCH` be a remote-tracking branch such as `origin/main`, fetch befor
 - C07 [integration] `new spec` on the branch of another delivery -> no question, the branch starts from the base, as today
 - C08 [integration] base `origin/main` with local `main` behind it: `verify` on a delivery branch -> scope relative to `origin/main` listing only what the branch changed; on local `main` -> the whole project; `start <ID>` of a spec that is on local `main` and other branches, none named after it -> resolves to `main`, as today
 - C09 [general] read `skills/es-init/SKILL.md` (proof: reading of step 2) -> it asks who handles git first; with `agent`, it takes the remote's default branch (`origin/<name>`) when it can detect it, without asking, and asks for the base only when it cannot; with `user`, it never asks for the base; nothing forbids `origin/...`
+- C10 [integration] base `origin/main`, a `[bug]` spec that only the remote has, already fetched, and local `main` behind it; `start <ID>` on `main` -> the branch `bugfix/<folder>` is created from `origin/main`, with no upstream, and local `main` does not move
+- C11 [integration] base `origin/main` without the `.es` files and local `main` with them committed and not pushed; `new spec` on the branch of another delivery -> the branch starts from `main`, not from the current branch, and the message says `origin/main` does not have them
 
 ## Tasks
 - T01 [improvement] (C01, C02, C04, C08): accept and resolve a remote base everywhere the base is read, with tests
 - T02 [improvement] (C02, C03): fetch before the branch is created, stop when it fails, and update the network statements in the tool and in `.es/project.md`, with tests
 - T03 [improvement] (C05, C06, C07): stop to ask on a branch that is neither the base nor a delivery's, and add `--from`, with tests
 - T04 [no-code] (C09): rewrite how `es-init` settles git and the base branch
+- T05 [bug] (C10): `start` finds a spec that only the remote base has, with a test
+- T06 [bug] (C11): start from the local counterpart while the remote base lacks the `.es` files, with a test
 
 ## Waves
 1. T01, T04
 2. T02
 3. T03
+4. T05
+5. T06
