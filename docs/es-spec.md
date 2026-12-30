@@ -38,7 +38,8 @@ With `GIT=agent` and a remote, `new spec` fetches first (the remote of a remote 
 The new branch has no upstream and starts from `BASE_BRANCH`, with these exceptions:
 
 - On a branch that is neither the base (for `origin/main`, local `main` too) nor named after a spec, and that has the committed `.es/project.md` and `.es/config.env`, the call stops: the agent asks the user and runs it again with `--from <base or current branch>`. No other branch is accepted.
-- When the base lacks those two committed files, it starts from the current branch and says so, without asking. A remote base lacks them until the setup commit is pushed.
+- A remote base lacks those two committed files until the setup commit is pushed. While its local branch has them, that branch counts as the base, and the call says so.
+- When the base still lacks them, it starts from the current branch and says so, without asking.
 
 ### Contents
 Sections: Objective, Context, Acceptance criteria, Tasks and Waves.
