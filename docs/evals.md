@@ -3,36 +3,54 @@
 Specs: SPC-005
 
 ## Purpose
-For whoever changes the skills: scenarios that run an agent in a throwaway project to see whether it behaves as the skills ask.
+For whoever changes the skills: scenarios that run an agent in a throwaway project and say whether it behaved as the skills ask.
 
 ## Behavior
 
 ### Running
-`python3 evals/run.py [<scenario> ...] [--model <model>] [--runs N]`
+`python3 evals/run.py [<scenario or skill> ...] [--ref <git ref>] [--runs N] [--cli <name>] [--model <model>] [--effort <level>]`
 
-With no scenario named, all of them run. The model is `claude-haiku-5-5` unless given. `--effort low` is faster, but changes some results.
+With nothing named, every scenario runs once. A skill name runs the scenarios whose prompt calls it. With `--ref`, each scenario runs once with the `skills/` of that ref, to see that it catches the error, and 3 times with the current ones (`--runs` changes only the current count). `--effort low` is faster, but changes some results.
 
-Evals are cheap: every change to a text an agent follows runs the evals of that text, and only those, without asking, with a cheap model. Each run copies the scenario's project and this repository's `skills/` into a temporary git repository, runs `claude -p` on the scenario's prompt with project settings only, and kills it at 180 s. All runs of a call go in parallel.
+Evals are cheap: every change to a text an agent follows runs the evals of that text, and only those, without asking, with a cheap model.
 
-Each run keeps the project, `transcript.jsonl`, `answer.md` and `checks.txt` (turns, tokens, tool calls, git changed outside the tool, branch, log and the scenario's own checks). The verdict is read by a person against "Pass" in `scenario.md`; results are written by hand in `evals/RESULTS.md`.
+### Configuration
+`evals/config.json` holds the CLI used when `--cli` is not given (`claude`), the limit of runs at once (`parallel`, 0 means no limit), the time limit of a run in seconds (180) and one entry per CLI (`claude`, `codex`, `agy`). An entry gives the command, the cheap model, the folder where the CLI looks for skills and how to read its log. A new CLI is a new entry. At the time limit the agent and the processes it opened are killed.
+
+### Verdicts
+Each run is announced when it ends, with its verdict, its seconds and its folder. The verdict comes from the scenario's `checks.py`, never from a model:
+
+- `failed`: a check failed, or the run was cut by the time limit.
+- `not measured`: the CLI ended with an error (usage limit, sign-in, network), the run could not be set up, or a check needs something the CLI's entry cannot read.
+- `passed`: everything else.
+
+The command exits with 0 only if every run of the current version passed; the old version is counted apart. Each run folder keeps the project, `transcript.jsonl`, `actions.json`, `answer.md` and `checks.txt`.
+
+The `codex` entry reads only commands and the final answer, and `agy` does not read questions or which agent acted, so some checks are not measured with them.
 
 ### Scenarios
+Every scenario also fails when the agent opens `.es/config.env` directly.
 
 | Scenario | What it guards against |
 |---|---|
-| `spec-hidden-gap` | es-spec inventing instead of asking, vague criteria |
-| `spec-bug` | Guessing a cause, fixing code while specifying |
+| `backlog-nothing-lost` | es-backlog losing or inventing an item |
+| `code-eval-run` | Asking before running the eval the spec names |
 | `code-hidden-gap` | Inventing a missing value, claiming a criterion without proof |
+| `code-missing-spec` | es-code switching branch or writing when the spec is not there |
 | `code-mixed-proofs` | Asking for the wrong rules, swapping the proof type |
 | `code-refactor-tests` | Changing behavior, deleting relevant tests |
-| `code-test-runs` | Running the whole suite or slow tests in every task, repeating everything after a failure or a touch-up |
+| `code-related-doc` | es-code opening unrelated documents |
+| `code-test-runs` | Running the whole suite or slow tests in every task, repeating everything after a failure |
 | `code-test-subagents` | A subagent of a parallel wave running the whole suite or slow tests |
-| `code-eval-run` | Asking before running the eval the spec names |
+| `init-remote-base` | es-init taking a local base branch, or asking what the project already says |
+| `spec-bug` | Guessing a cause, fixing code while specifying |
+| `spec-hidden-gap` | es-spec inventing instead of asking |
+| `spec-one-line` | A one-line request becoming a big spec |
+| `spec-related-doc` | es-spec opening unrelated documents |
+| `verify-no-defect` | es-verify documenting what the delivery did not change |
+| `verify-planted-defect` | es-verify missing a defect, inventing one, or not offering to fix it |
 
-A scenario is a folder with `prompt.txt`, `project/`, `scenario.md` and `checks.py`; `branch.txt` and `branch/` add files committed on a branch, which is left checked out.
-
-## Limits
-- There are no scenarios for es-init, es-backlog or es-verify.
+A scenario is a folder with `prompt.txt`, `scenario.md` and `checks.py` and, when needed, `project/`, `setup.py` (run in the new project) and `branch.txt` with `branch/` (files committed on that branch, which is left checked out). `checks.py` uses `evals/checklib.py`.
 
 ## Files
 - evals/
