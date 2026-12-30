@@ -42,6 +42,15 @@ class Transcript(unittest.TestCase):
         self.assertEqual(evals.read_transcript(text), (["ls"], result))
 
 
+class Measure(unittest.TestCase):
+    def test_git_outside_the_tool_is_counted(self):
+        calls = [{"type": "tool_use", "name": "Bash", "input": {"command": c}} for c in ("git status", "git commit -m x")]
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / "1-code.jsonl").write_text(json.dumps({"type": "assistant", "message": {"id": "m", "usage": {}, "content": calls}}) + "\n")
+            self.assertEqual(run.measure(out, "claude", True)["git_outside_tool"], ["git commit -m x"])
+
+
 def recorded_cells(times=1, verify_times=2):
     """Nine result.json as run.py writes them, from the SDD Lite numbers of the reference times a factor."""
     cells = {}

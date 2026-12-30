@@ -33,6 +33,8 @@ from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
 REPO = EVALS.parent
+sys.path.insert(0, str(EVALS))
+from checklib import GIT_CALL, writes_git  # noqa: E402,F401  the benchmark reads them from here
 AGENTS = set()
 PASSED, FAILED, UNMEASURED = "passed", "failed", "not measured"
 
@@ -323,6 +325,7 @@ def main(argv=None):
                 label = f"{scenario} {'old version' if version else f'run {number}'}"
                 print(f"{label}: {verdict}{f' ({note})' if note else ''}, {seconds} s: {target}", flush=True)
         except BaseException:  # Ctrl-C too: an agent left alive goes on spending tokens
+            pool.shutdown(wait=False, cancel_futures=True)  # first, or a freed worker takes a queued run
             for process in list(AGENTS):
                 kill(process)
             raise

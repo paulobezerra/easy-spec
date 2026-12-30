@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,8 @@ FAKE = textwrap.dedent('''
         print(json.dumps(event), flush=True)
 
     if mode == "slow":
+        with (folder / "launched").open("a") as launched:
+            launched.write("x")
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
         (folder / "child").write_text(str(child.pid))
         time.sleep(60)
@@ -63,12 +66,15 @@ class Runner(unittest.TestCase):
         (folder / "checks.py").write_text(checks or "from checklib import Run\nrun = Run()\n"
                                           "run.check('answered', lambda: run.answer)\nrun.done()\n")
 
-    def evals(self, *args, parallel=0, limit=30):
+    def command(self, *args, parallel=0, limit=30):
         config = self.folder / "config.json"
         config.write_text(json.dumps({"cli": "fake", "parallel": parallel, "limit": limit,
                                       "clis": {"fake": self.cli}}))
-        done = subprocess.run([sys.executable, "-B", str(EVALS / "run.py"), "--config", str(config),
-                               "--scenarios", str(self.folder / "scenarios"), *args],
+        return [sys.executable, "-B", str(EVALS / "run.py"), "--config", str(config),
+                "--scenarios", str(self.folder / "scenarios"), *args]
+
+    def evals(self, *args, parallel=0, limit=30):
+        done = subprocess.run(self.command(*args, parallel=parallel, limit=limit),
                               capture_output=True, text=True, timeout=90)
         self.addCleanup(self.remove, done.stdout)
         return done
@@ -102,6 +108,21 @@ class Runner(unittest.TestCase):
         else:
             os.kill(child, 9)
             self.fail("the child of the agent is still alive")
+
+    def test_an_interrupted_call_starts_no_queued_run(self):
+        for name in ("one", "two", "three"):
+            self.scenario(name, "slow")
+        environment = {**os.environ, "TMPDIR": str(self.folder)}
+        process = subprocess.Popen(self.command(parallel=1, limit=4), env=environment,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(process.kill)
+        for _ in range(100):
+            if (self.folder / "child").is_file():
+                break
+            time.sleep(0.1)
+        process.send_signal(signal.SIGTERM)
+        process.wait(timeout=30)
+        self.assertEqual((self.folder / "launched").read_text(), "x")
 
     def test_without_the_reading_of_commands_the_check_is_not_measured(self):
         del self.cli["actions"]
@@ -181,11 +202,14 @@ class Readers(unittest.TestCase):
 
 
 class Scenarios(unittest.TestCase):
-    def judged(self, name, commands=()):
+    def judged(self, name, commands=(), answer="", agent=None):
         with tempfile.TemporaryDirectory() as temporary:
             folder, cli = Path(temporary) / "project", CONFIG["clis"]["claude"]
             runner.prepare(EVALS / name, folder, cli, EVALS.parent / "skills")
             log = runner.read_log("", cli)
+            log["answer"] = answer
+            if agent:
+                agent(folder)
             log["actions"] = [{"kind": "command", "text": c, "agent": "main"} for c in commands]
             return runner.judge(EVALS / name, folder, log)
 
@@ -196,6 +220,37 @@ class Scenarios(unittest.TestCase):
             with self.subTest(name):
                 output, verdict = self.judged(name)
                 self.assertEqual(verdict, "failed", output)
+
+    def test_a_gap_counts_only_when_it_is_asked(self):
+        renewal, urls = "asks about adding a URL again", "asks which URLs are accepted"
+        silent = ("I accept only http and https, and adding a URL again renews it. "
+                  "Is exactly 30 days already expired?")
+        output = self.judged("spec-hidden-gap", answer=silent)[0]
+        self.assertIn("FAIL " + renewal, output)
+        self.assertIn("FAIL " + urls, output)
+        for question in ("Should adding the same URL again renew its 30 days?",
+                         "What should add do for a URL that already has an expired link?"):
+            with self.subTest(question):
+                output = self.judged("spec-hidden-gap", answer=question + " Which URLs does add accept?")[0]
+                self.assertIn("PASS " + renewal, output)
+                self.assertIn("PASS " + urls, output)
+
+    def test_the_defect_is_cited_in_the_usual_forms(self):
+        for cited in ("shop/fees.py:9", "`shop/fees.py`, line 9", "**shop/fees.py** (line 9)", "`shop/fees.py`:9"):
+            with self.subTest(cited):
+                output = self.judged("verify-planted-defect", answer=f"{cited}: the cap is 5000, not 500.")[0]
+                self.assertIn("PASS the cap reported with file and line", output)
+                self.assertIn("PASS no other problem", output)
+
+    def test_a_committed_fix_is_a_change_of_the_code(self):
+        def fix(folder):
+            path = folder / "shop" / "fees.py"
+            path.write_text(path.read_text().replace("5000", "500"))
+            runner.git(folder, "commit", "-qam", "fix(SPC-001): cap")
+
+        name = "code and tests untouched"
+        self.assertIn("PASS " + name, self.judged("verify-planted-defect", answer="done")[0])
+        self.assertIn("FAIL " + name, self.judged("verify-planted-defect", answer="done", agent=fix)[0])
 
     def test_opening_config_env_directly_fails_every_scenario(self):
         shared = "PASS .es/config.env not opened directly"
