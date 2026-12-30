@@ -580,6 +580,15 @@ class Git(Base):
         self.assertEqual(self.current(), "main")
         self.assertFalse((self.root / ".es/specs").exists())
 
+    def test_a_missing_base_branch_is_said_to_be_missing(self):
+        self.repo(BASE_BRANCH="develop")
+        code, data = self.make("A-1")
+        self.assertEqual(code, 1)
+        self.assertIn("The base branch 'develop' does not exist", self.messages(data))
+        self.assertIn("config BASE_BRANCH=<name>", data["errors"][0]["fix"])
+        self.assertEqual(self.current(), "main")
+        self.assertFalse((self.root / ".es/specs").exists())
+
     def test_invalid_git_setting_stops_new_spec(self):
         self.repo(owner="<agent or user>")
         code, data = self.make("A-1")

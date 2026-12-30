@@ -756,6 +756,10 @@ def make_branch(root, item_id, kind, title):
     """Create the delivery branch of a new spec from the configured base."""
     base = required_config(root)["BASE_BRANCH"]
     head = base_ref(root, base)
+    if git(root, "rev-parse", "--verify", "-q", head).returncode != 0:
+        raise Fail(f"The base branch '{base}' does not exist.",
+                   "Nothing was created. Tell the user: create it, or set the right one: "
+                   f"python3 {sys.argv[0]} config BASE_BRANCH=<name>")
     needed = (".es/project.md", CONFIG)
     if not all(in_ref(root, head, f) for f in needed):
         both = " and ".join(needed)
