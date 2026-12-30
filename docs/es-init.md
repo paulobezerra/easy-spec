@@ -11,7 +11,7 @@ For whoever sets up easy-spec in a project: `es-init` writes `.es/project.md`, w
 `npx skills add paulobezerra/easy-spec --skill '*'`, in a terminal, in any coding agent that reads skills (`SKILL.md`) and runs commands in a terminal. The whole set is needed: the only copy of the tool is in `es-init`. The installer asks which agents, project or global, symlink or copy, and for a final confirmation; `--agent <name>` picks the agent directly, with a name from the [installer's list](https://github.com/vercel-labs/skills/blob/main/docs/agents.md#supported-agents). It needs Node.js (for `npx`), Python 3 and Git.
 
 ### Setup
-The agent finds in the project what it is and which commands it has, asks only what the project does not settle, writes both files, commits them and says where each item came from. The other skills offer to run it when the project is not set up.
+The agent finds in the project what it is and which commands it has, asks only what the project does not settle, writes both files, commits them and says where each item came from. It settles who handles git before the base branch: with `GIT=agent` it takes the remote's default branch (`origin/<name>`) and asks only when it cannot detect it; with `GIT=user` it never asks. The other skills offer to run it when the project is not set up.
 
 ### Configuration
 `.es/config.env` is versioned, holds no secret and has one `KEY=value` line per key. Blank lines are ignored.
@@ -19,7 +19,7 @@ The agent finds in the project what it is and which commands it has, asks only w
 | Key | Values | Decides |
 |---|---|---|
 | `GIT` | `agent`, `user` | Whether the tool creates branches and commits |
-| `BASE_BRANCH` | A local branch name, without spaces, not starting with `-` or `origin/` | Where branches start and what `es-verify` compares with, only with `GIT=agent` |
+| `BASE_BRANCH` | A local or remote branch name (`main`, `origin/main`), without spaces, not starting with `-` | Where branches start and what `es-verify` compares with, only with `GIT=agent` |
 | `VERIFY_DOCS` | `yes`, `no` | Whether `es-verify` writes documents (see `es-verify.md`) |
 | `ARTIFACT_LANGUAGE` | `en`, `pt-BR` | Language of everything recorded in the project |
 

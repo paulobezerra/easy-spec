@@ -24,6 +24,8 @@ The tool in `es-init` does the mechanical work. The agent judges, following `tex
 
 `all` reads the folder as it is, on the current branch: no branch is switched or created and the documents are committed there. It serves a project where nobody may commit to the base branch: run it on a new branch and the documents go in by pull request. With `GIT=user` it is the same as no argument.
 
+A remote `BASE_BRANCH` such as `origin/main` is what the branch is compared with, as last fetched (`verify` does not fetch); its local branch (`main`) also counts as the base branch.
+
 With `GIT=user` only what is in the folder counts: no branch and no history is read, and git gives only the list of versioned files.
 
 ### What the tool gives

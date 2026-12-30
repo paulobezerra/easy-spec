@@ -29,8 +29,16 @@ The agent weighs the work by four values, printed by `spec`: first whether it is
 
 - The ID is the one given; otherwise the next free number of the front, or `SPC-NNN`.
 - The file is `.es/specs/<ID>-<short title>/spec.md`, the title cut to at most six words and 40 characters. Every later call takes only the ID and also finds folders named by the ID alone.
-- An ID that already has a spec is refused: here and, with `GIT=agent`, on a local branch.
-- With `GIT=agent` it also creates the branch `feature/`, `bugfix/`, `chore/` (no-code) or `refactor/` followed by the folder name. The branch starts from `BASE_BRANCH`, or from the current branch when the base lacks the committed `.es/project.md` and `.es/config.env`. With `GIT=user` git is not touched and no branch is looked at: the ID and the next number come from what is in the folder.
+- An ID that already has a spec is refused: here and, with `GIT=agent`, on a local branch or on a remote `BASE_BRANCH`.
+- With `GIT=agent` it also creates the branch `feature/`, `bugfix/`, `chore/` (no-code) or `refactor/` followed by the folder name. With `GIT=user` git is not touched and no branch is looked at: the ID and the next number come from what is in the folder.
+
+### Where the branch starts
+With `GIT=agent` and a remote, `new spec` fetches first (the remote of a remote `BASE_BRANCH`, else git's default). A failed fetch stops the call with nothing created.
+
+The new branch has no upstream and starts from `BASE_BRANCH`, with these exceptions:
+
+- On a branch that is neither the base (for `origin/main`, local `main` too) nor named after a spec, and that has the committed `.es/project.md` and `.es/config.env`, the call stops: the agent asks the user and runs it again with `--from <base or current branch>`. No other branch is accepted.
+- When the base lacks those two committed files, it starts from the current branch and says so, without asking. A remote base lacks them until the setup commit is pushed.
 
 ### Contents
 Sections: Objective, Context, Acceptance criteria, Tasks and Waves.
