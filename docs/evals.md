@@ -1,7 +1,5 @@
 # evals
 
-Files: evals/
-
 ## Purpose
 For whoever changes the skills: scenarios that run an agent in a throwaway project to see whether it behaves as the skills ask.
 
@@ -28,3 +26,6 @@ A scenario is a folder with `prompt.txt`, `project/`, `scenario.md` and `checks.
 
 ## Limits
 - There are no scenarios for es-init, es-backlog or es-verify.
+
+## Files
+- evals/

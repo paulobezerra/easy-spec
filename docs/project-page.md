@@ -1,7 +1,6 @@
 # README, public page and license
 
 Specs: EAS-004
-Files: benchmarks/reports/2026-12-29-final-1.md, README.md, LICENSE, site/index.html, .github/workflows/pages.yml
 
 ## Purpose
 For whoever finds easy-spec: the README on GitHub and the public page say what it is, how to install it, how to go from a backlog to a delivery and under which license it may be used.
@@ -24,3 +23,10 @@ The repository needs Settings → Pages → Source set to "GitHub Actions".
 
 ### License
 MIT, in `LICENSE`.
+
+## Files
+- .github/workflows/pages.yml
+- benchmarks/reports/2026-12-29-final-1.md
+- LICENSE
+- README.md
+- site/index.html

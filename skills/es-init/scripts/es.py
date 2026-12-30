@@ -60,8 +60,10 @@ PROOF_LINE = re.compile(r"^\s*[-*]\s+(?:\*\*)?C(\d+)(?:\*\*)?\s*(?::|—|–)?(?
 # Proof types whose record starts with a file of the project and may name tests in it.
 TESTED = ("unit", "integration", "api", "ui", "migration")
 DOC_SUFFIXES = (".md", ".mdx", ".rst", ".txt", ".adoc")
-# The two lines of a document, in the order they are written.
+# What a document covers: the 'Specs:' line on top and the '## Files' section at the end. The
+# 'Files:' line is the former format of the section: still read, never written.
 DOC_LINES = {"Specs": re.compile(r"^Specs:(.*)$"), "Files": re.compile(r"^Files:(.*)$")}
+FILES_HEADING = re.compile(r"^ {0,3}##[ \t]+Files[ \t]*:?[ \t]*$")
 # The model of a document: the sections checked, in this order, in the files that can hold it.
 MODEL = ("Purpose", "Behavior")
 MODEL_SUFFIXES = (".md", ".mdx")
@@ -951,38 +953,82 @@ def covers(entries, path):
     return path in entries or path.startswith(tuple(e for e in entries if e.endswith("/")))
 
 
+def files_sections(visible):
+    """Each '## Files' section as (heading index, [indexes of its lines with text])."""
+    found, inside_one = [], False
+    for index, line in enumerate(visible):
+        line = line.lstrip("\ufeff")
+        if FILES_HEADING.match(line):
+            found.append((index, []))
+            inside_one = True
+        elif re.match(r"^ {0,3}#{1,6}(\s|$)", line) or any(p.match(line) for p in DOC_LINES.values()):
+            inside_one = False
+        elif inside_one and line.strip():
+            found[-1][1].append(index)
+    return found
+
+
+def alphabetical(files):
+    return sorted(files, key=lambda f: (f.casefold(), f))
+
+
 def read_document(root, path):
     """({"file", "title", "ids", "files"}, problems) of a document. A listed file or folder
     that is gone is a problem marked "gone": `doc` takes it out."""
     name = rel(root, path)
     visible = scan(read(root, path), name)[0]
-    title = next((line.lstrip("# ").strip() for line in visible if re.match(r"^ {0,3}#{1,6}\s+\S", line)), "")
-    problems, lists = [], {"Specs": [], "Files": []}
+    title = next((line.lstrip("# ").strip() for line in visible
+                  if re.match(r"^ {0,3}#{1,6}\s+\S", line) and not FILES_HEADING.match(line)), "")
+    problems, lists, listed = [], {"Specs": [], "Files": []}, set()
 
     def add(line, message, fix, **more):
         problems.append({"file": name, "line": line, "message": message, "fix": fix, **more})
 
+    def take(label, where, found):
+        """The entries of one place, as (line number, text). The former line and the section may repeat
+        each other; one of them may not repeat itself."""
+        word = "ID" if label == "Specs" else "file"
+        seen = set()
+        for number, entry in found:
+            if not re.search(r"[A-Za-z0-9]" if label == "Specs" else r"\S", plain(entry) if label == "Specs" else entry):
+                add(number, f"The {where} has an empty {word}.",
+                    "Write 'Specs: SPC-001, SPC-002'." if label == "Specs" else "Write one '- path' per line.")
+                continue
+            key = folder_name(entry) if label == "Specs" else file_entry(entry)
+            if key in seen:
+                add(number, f"{entry} is twice in the {where}.", f"Keep each {word} once.")
+                continue
+            seen.add(key)
+            if label == "Files" and key in listed:
+                continue
+            listed.add(key)
+            lists[label].append(entry if label == "Specs" else key)
+            if label == "Files" and not project_entry(root, key):
+                add(number, f"The listed {'folder' if key.endswith('/') else 'file'} {entry} does not exist.",
+                    f"Take it out with: python3 {sys.argv[0]} doc {name}", gone=True)
+
     for label, pattern in DOC_LINES.items():
         found = [(n, m.group(1)) for n, line in enumerate(visible, 1) if (m := pattern.match(line))]
-        word = "ID" if label == "Specs" else "file"
         for number, _ in found[1:]:
-            add(number, f"The '{label}:' line is repeated.", f"Keep one line with all the {word}s.")
+            add(number, f"The '{label}:' line is repeated.",
+                f"Keep one line with all the {'ID' if label == 'Specs' else 'file'}s.")
         for number, value in found[:1]:
-            seen = set()
-            for entry in (part.strip() for part in value.split(",")):
-                if not re.search(r"[A-Za-z0-9]" if label == "Specs" else r"\S", plain(entry) if label == "Specs" else entry):
-                    add(number, f"The '{label}:' line has an empty {word}.",
-                        "Write 'Specs: SPC-001, SPC-002'." if label == "Specs" else "Write 'Files: src/a.py, src/b.py'.")
-                    continue
-                key = folder_name(entry) if label == "Specs" else file_entry(entry)
-                if key in seen:
-                    add(number, f"{entry} is twice in the '{label}:' line.", f"Keep each {word} once.")
-                    continue
-                seen.add(key)
-                lists[label].append(entry if label == "Specs" else key)
-                if label == "Files" and not project_entry(root, key):
-                    add(number, f"The listed {'folder' if key.endswith('/') else 'file'} {entry} does not exist.",
-                        f"Take it out with: python3 {sys.argv[0]} doc {name}", gone=True)
+            take(label, f"'{label}:' line", [(number, part.strip()) for part in value.split(",")])
+
+    sections = files_sections(visible)
+    for heading, _ in sections[1:]:
+        add(heading + 1, "The '## Files' section is repeated.", "Keep one section with all the files.")
+    for heading, body in sections[:1]:
+        items = []
+        for index in body:
+            line = visible[index].strip()
+            if match := BULLET.match(line):
+                items.append((index + 1, line[match.end():].strip()))
+            else:
+                add(index + 1, "A line of '## Files' is not a list item.", "Write one '- path' per line.")
+        if not body:
+            add(heading + 1, "The '## Files' section has no file.", "Write one '- path' per line, or delete it.")
+        take("Files", "'## Files' section", items)
     return {"file": name, "title": title, "ids": lists["Specs"], "files": lists["Files"]}, problems
 
 
@@ -1081,60 +1127,91 @@ def document_problems(root, path):
     return read_document(root, path)[1] + model_problems(root, path)
 
 
-def write_lines(root, path, values):
-    """Set the 'Specs:' and 'Files:' lines of a document; no other line with text changes."""
-    data = path.read_bytes()
-    text = decode(data, rel(root, path))
-    lines = data.decode("utf-8").splitlines(keepends=True)
-    end = "\r\n" if b"\r\n" in data else "\n"
-    visible = scan(text, "")[0]
+def in_format(lines, visible, files):
+    """Whether the files are already written as they should be: a sorted list, last in the document."""
+    if any(DOC_LINES["Files"].match(line.lstrip("\ufeff")) for line in visible):
+        return False
+    sections = files_sections(visible)
+    if not files:
+        return not sections
+    return (len(sections) == 1 and bool(sections[0][1]) and files == alphabetical(files)
+            and not any(line.strip() for line in lines[sections[0][1][-1] + 1:]))
 
-    def position(label):
-        return next((n for n, seen in enumerate(visible) if DOC_LINES[label].match(seen.lstrip("\ufeff"))), None)
 
-    at = {label: position(label) for label in DOC_LINES}
-    new = {label: f"{label}: {', '.join(entries)}" for label, entries in values.items() if entries}
-    changes = []  # (index, lines taken out, lines put in), applied from the end
-    missing = []
-    for label in DOC_LINES:
-        if at[label] is None:
-            if label in new:
-                missing.append(label)
-            continue
-        ending = lines[at[label]][len(lines[at[label]].rstrip("\r\n")):]
-        bom = "\ufeff" if lines[at[label]].startswith("\ufeff") else ""
-        changes.append((at[label], 1, [bom + new[label] + ending] if label in new else []))
-    if missing:
-        block = [new[label] + end for label in missing]
-        if at["Specs"] is not None and missing == ["Files"]:
-            where = at["Specs"] + 1
-        elif at["Files"] is not None and missing == ["Specs"]:
-            where = at["Files"]
-        else:
-            front = 0  # after the frontmatter, then after the title if it comes first
-            if lines and lines[0].lstrip("\ufeff").strip() == "---":
-                front = next((n + 1 for n in range(1, len(lines)) if lines[n].strip() == "---"), 0)
-            first = next((n for n in range(front, len(visible)) if visible[n].strip()), None)
-            heading = first is not None and re.match(r"^\ufeff? {0,3}#{1,6}\s", visible[first])
-            where = first + 1 if heading else front
-            if where and lines[where - 1].strip():
-                block.insert(0, end)
-            if where < len(lines) and lines[where].strip():
-                block.append(end)
+def without_files(lines, visible):
+    """The lines without the 'Files:' line and the '## Files' sections; comments among them stay."""
+    out = {n for n, line in enumerate(visible) if DOC_LINES["Files"].match(line)}
+    for heading, body in files_sections(visible):
+        last = body[-1] if body else heading
+        out |= {heading, *body, *(n for n in range(heading, last + 1) if not lines[n].strip())}
+    kept = list(lines)
+    for index in sorted(out, reverse=True):
+        del kept[index]
+        if (index == 0 or not kept[index - 1].strip()) and index < len(kept) and not kept[index].strip():
+            del kept[index]
+    return kept
+
+
+def set_specs(lines, ids, end):
+    """Set the 'Specs:' line in place; a new one goes on top, after the title."""
+    visible = scan("".join(lines), "")[0]
+    at = next((n for n, line in enumerate(visible) if DOC_LINES["Specs"].match(line)), None)
+    new = f"Specs: {', '.join(ids)}" if ids else None
+    if at is not None:
+        ending = lines[at][len(lines[at].rstrip("\r\n")):]
+        lines[at:at + 1] = [new + ending] if new else []
+        if not new and 0 < at < len(lines) and not lines[at - 1].strip() and not lines[at].strip():
+            del lines[at]
+    elif new:
+        front = 0  # after the frontmatter, then after the title if it comes first
+        if lines and lines[0].strip() == "---":
+            front = next((n + 1 for n in range(1, len(lines)) if lines[n].strip() == "---"), 0)
+        first = next((n for n in range(front, len(visible)) if visible[n].strip()), None)
+        heading = first is not None and re.match(r"^ {0,3}#{1,6}\s", visible[first])
+        where = first + 1 if heading else front
+        block = [new + end]
+        if where and lines[where - 1].strip():
+            block.insert(0, end)
+        if where < len(lines) and lines[where].strip():
+            block.append(end)
         if where and not lines[where - 1].endswith(("\n", "\r")):
-            block.insert(0, end)  # not on the line itself, which may be replaced below
-        if not where and lines and lines[0].startswith("\ufeff"):
-            lines[0], block[0] = lines[0][1:], "\ufeff" + block[0]
-        changes.append((where, 0, block))
-    for index, out, put in sorted(changes, key=lambda c: (c[0], c[1]), reverse=True):
-        lines[index:index + out] = put
-        if out and not put and 0 < index < len(lines) and not lines[index - 1].strip() and not lines[index].strip():
-            del lines[index]
-    path.write_bytes("".join(lines).encode("utf-8"))
+            block.insert(0, end)
+        lines[where:where] = block
+
+
+def write_document(root, path, old, ids, files):
+    """Write the 'Specs:' line and the '## Files' section; no other line with text changes."""
+    name = rel(root, path)
+    data = path.read_bytes()
+    decode(data, name)
+    text = data.decode("utf-8")
+    bom = "\ufeff" if text.startswith("\ufeff") else ""
+    lines = text[len(bom):].splitlines(keepends=True)
+    end = "\r\n" if b"\r\n" in data else "\n"
+    visible, _, unclosed = scan(text[len(bom):], name)
+    if ids == old["ids"] and files == old["files"] and in_format(lines, visible, files):
+        return
+    if unclosed:  # what is added after it would not be seen
+        raise Fail("\n".join(render(p) for p in unclosed))
+    lines = without_files(lines, visible)
+    if ids != old["ids"]:
+        set_specs(lines, ids, end)
+    if files:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        if lines:
+            lines[-1] = lines[-1].rstrip("\r\n") + end
+            lines.append(end)
+        lines += [line + end for line in files_block(files)]
+    path.write_bytes((bom + "".join(lines)).encode("utf-8"))
+
+
+def files_block(files):
+    return ["## Files", *(f"- {f}" for f in alphabetical(files))]
 
 
 def add_to_document(root, name, args):
-    """Create the document or add to its lines, and take out the files that are gone."""
+    """Create the document or add to what it covers, take out what is gone and write the current format."""
     path = Path(name) if Path(name).is_absolute() else root / name
     inside(root, path)
     if not is_document(root, path):
@@ -1161,17 +1238,18 @@ def add_to_document(root, name, args):
                            "spec; nothing was written.", "Check it.")
             listed.add(folder_name(arg))
             ids.append(arg)
-    values = {"Specs": ids, "Files": files}
     if not exists:
         if not ids and not files:
             raise Fail(f"Nothing to write in a new document. Copy: " + call("doc"))
-        text = "".join(f"{label}: {', '.join(v)}\n" for label, v in values.items() if v)
+        specs = f"Specs: {', '.join(ids)}\n" if ids else ""
+        listing = "".join(f"{line}\n" for line in files_block(files)) if files else ""
         if path.suffix.lower() in MODEL_SUFFIXES and not own_format(root, path):
             title, sections = template("document").split("\n", 1)
-            text = f"{title}\n\n{text}{sections}"
-        return create(root, path, text)
-    if ids != old["ids"] or files != old["files"]:
-        write_lines(root, path, values)
+            text = f"{title}\n\n{specs}{sections}" if specs else f"{title}\n{sections}"
+        else:
+            text = specs
+        return create(root, path, "\n".join(part for part in (text, listing) if part))
+    write_document(root, path, old, ids, files)
     return rel(root, path)
 
 
@@ -1763,8 +1841,9 @@ def run(argv):
         elif command == "doc" and params:
             file = add_to_document(root, params[0], params[1:])
             data = {"file": file}
-            found = [line for line in read(root, root / file).splitlines()
-                     if any(pattern.match(line) for pattern in DOC_LINES.values())]
+            covered = read_document(root, root / file)[0]
+            found = [f"Specs: {', '.join(covered['ids'])}"] if covered["ids"] else []
+            found += files_block(covered["files"]) if covered["files"] else []
             text = "\n".join([file] + [f"  {line}" for line in found])
         elif command == "backlog" and len(params) <= 1:
             data, text = backlog(root, params[0] if params else None)
