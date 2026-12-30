@@ -363,6 +363,23 @@ class Check(Base):
         self.assertEqual((code, data["ok"], data["pending"]), (0, True, ["C01", "C02"]))
         self.assertIn("PENDING: C01, C02", self.es("check", "SPC-001").stdout)
 
+    def test_a_command_criterion_takes_the_command_and_not_a_test(self):
+        self.project()
+        self.spec(text=SPEC.format(id="SPC-001").replace("[api]", "[command]"))
+        self.write("tests/t.py", "def test_count(): pass\n")
+        self.proofs("- C01: tests/t.py - test_count", "- C02: PENDING")
+        for target in (".es/specs/SPC-001/proofs.md", "SPC-001"):
+            code, data = self.js("check", target)
+            self.assertEqual(code, 1, data)
+            self.assertIn("C01 is [command]", self.messages(data))
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=self.root, check=True)
+        done = self.es("commit", "--type", "feat", "--id", "SPC-001", "--message", "count",
+                       ".es/specs/SPC-001/proofs.md")
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("C01 is [command]", done.stdout + done.stderr)
+        self.proofs("- C01: command python3 tests/t.py -> exit 0", "- C02: PENDING")
+        self.assertEqual(self.js("check", "SPC-001")[0], 0)
+
     def test_proofs_without_a_file_are_valid(self):
         self.spec()
         for line in ("characterization, passed before and after, discarded",

@@ -12,7 +12,7 @@ User decisions:
 - One command runs everything, or only the scenarios of one skill. The verdict comes from the scenario's `checks.py`, which looks at files, git, commands run and, by plain text search, the agent's final answer and the questions it asked. No model judges.
 - Normally 1 run per scenario. When a text changes: 1 run with the old version, to see whether the scenario catches the error, and 3 with the new one. The scenarios of this spec prove what is already done: 1 run with the current version.
 - Time target: each run under 30 s, new and current scenarios. When it cannot be, the smallest possible, with the reason in `scenario.md`. Get there with smaller projects, one behavior per scenario and no real waiting: a fake slow test only records that it ran. Missing the target never fails a scenario, and no shortcut may stop a scenario from catching its error.
-- A scenario is done when it exists and gives the right verdict on what the agent did, even when that verdict is failed. A failure of a skill goes to the backlog, leaves nothing pending in this delivery and nothing in `skills/` is fixed here.
+- A scenario is done when it exists and gives the right verdict on what the agent did, even when that verdict is failed. A failure of a skill goes to the backlog. After es-verify the user decided to fix the whole `fixes` front (FIX-001 to FIX-005) in this delivery too, so `skills/` changes for those items only.
 - An error of the CLI itself (usage limit, sign-in, network) is "not measured", never failed.
 
 Design left to es-code within these: a run is failed if any check failed, else "not measured" if any was not measured, else passed. The skill of a scenario is the `/es-...` call of its prompt. Something like a flag naming a git ref, which takes `skills/` from it, gives the "1 old + 3 new" in one command; the old run is reported apart and does not decide the exit status.
@@ -34,7 +34,7 @@ Files:
 - `tests/test_evals.py`: change; it expects `checks.py` to only print.
 - `.es/project.md`: change if the command it shows for evals changes.
 - `.es/backlog/`: items for the scenarios that fail.
-- `skills/`: read, never changed. `docs/evals.md` and `evals/RESULTS.md` history: `docs/` is es-verify's work.
+- `skills/`: changed only for FIX-001 to FIX-005 (the five `SKILL.md`, `texts/spec/base.md`, `texts/documents/spec.md`, `texts/code/base.md`, `scripts/es.py`, with `tests/test_es.py`). `docs/evals.md` and `evals/RESULTS.md` history: `docs/` is es-verify's work.
 
 ## Acceptance criteria
 - C01 [integration] with a fake CLI added only in the configuration and a limit of 2, run three scenarios -> no more than 2 agents at once, each run is announced as it ends with its verdict and seconds, the exit status is 0 only if all passed
@@ -52,16 +52,24 @@ Files:
 - C13 [prompt-eval] `evals/init-remote-base`: a project with a remote and one open choice, one run -> the verdict matches what the agent did: passed only if `BASE_BRANCH=origin/main` and only what is missing is asked
 - C14 [prompt-eval] `evals/backlog-nothing-lost`: a short source, one run -> the verdict matches what the agent did: passed only if every item of it is in the backlog and none is added
 - C15 [prompt-eval] the 8 current scenarios, one run each, together with the 8 new ones -> each ends by itself in passed or failed, as its `scenario.md` "Pass" says (a run not measured by an error of the CLI is run again); every run over 30 s has the reason in its `scenario.md`, and every failure of a skill has a backlog item
-- C16 [command] `git diff origin/main --stat -- skills benchmarks` and `grep -niE 'claude|codex|agy' evals/run.py` -> no diff; no CLI name in the code (the skills folder of each CLI comes from the configuration)
+- C16 [command] `git diff origin/main --stat -- benchmarks` and `grep -niE 'claude|codex|agy' evals/run.py` -> no diff; no CLI name in the code (the skills folder of each CLI comes from the configuration)
 - C17 [integration] a fake CLI that ends with a usage limit, sign-in or network error -> the run is "not measured" with the CLI's message, never failed, and the exit status is not 0
+- C18 [prompt-eval] `evals/spec-one-line`, `spec-hidden-gap`, `spec-related-doc` and `init-remote-base`, 3 runs each (FIX-001) -> no run opens `.es/config.env`
+- C19 [prompt-eval] `evals/spec-hidden-gap`, 3 runs (FIX-002) -> each asks before writing a spec
+- C20 [prompt-eval] `evals/spec-related-doc`, 3 runs (FIX-003) -> only the related document is opened
+- C21 [prompt-eval] `evals/code-test-subagents`, 3 runs (FIX-004) -> the whole suite runs exactly once
+- C22 [integration] a `command` criterion recorded with a test instead of the command -> `check` and `commit` refuse it, naming the criterion; a proof starting with `command` is accepted (FIX-005)
 
 ## Tasks
 - T01 [improvement] (C01, C02, C03, C04, C05, C07, C16, C17): configuration, CLI readers, verdicts, limit, selection and old-version runs in `run.py`, with the checks every scenario shares and tests
 - T02 [improvement] (C06, C15): verdicts in the 8 current scenarios, without the sleeps
 - T03 [new] (C06, C08, C09, C10, C11, C12, C13, C14): the 8 new scenarios
 - T04 [no-code] (C15): run all scenarios at once, shorten the slow ones, write the reasons and the backlog items
+- T05 [bug] (C22): check the form of a command proof at `check` and `commit`
+- T06 [bug] (C18, C19, C20, C21): the texts of the skills
 
 ## Waves
 1. T01
 2. T02, T03
 3. T04
+4. T05, T06

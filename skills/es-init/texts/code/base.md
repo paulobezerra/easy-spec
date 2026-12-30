@@ -6,7 +6,7 @@ Follow `start`'s order for its type: tests in one turn, code in one. In the task
 ## Test runs
 - While doing a task, run only that task's tests.
 - All tests and Checks run once, after the last change: not before the work, not between tasks.
-- If something fails, fix it and run again only what failed; what passed stays passed. Tests and a check in one command, only the check failed: run only the check.
+- If something fails, fix it and run again only what failed; what passed stays passed. Tests and a check in one command, only the check failed: run only the check. The command after that fix holds no test run, not even to confirm.
 - A touch-up that changes no behavior repeats no slow test.
 
 ## Few turns

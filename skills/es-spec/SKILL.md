@@ -7,6 +7,8 @@ description: Write a short spec with testable acceptance criteria, tasks and wav
 
 Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, say that the easy-spec set is incomplete, tell the user to reinstall it as the easy-spec README says, and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
 
+`.es/config.env` is the tool's file: never open it, not even while looking around the project (no `cat`, no `grep` over `.es/*`). `python3 <folder>/scripts/es.py config` shows its options.
+
 1. Read `.es/project.md` and the request (a backlog item is in `.es/backlog/`). If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request.
 2. Get the rules, naming every type that applies (`new`, `improvement`, `bug`, `refactor`, `no-code`, or `general` when none fits), and follow them:
    `python3 <folder>/scripts/es.py spec bug`

@@ -7,6 +7,8 @@ description: Verify what was built against the documentation in docs/ and the ea
 
 Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` is the `es-init` folder beside this skill's folder. If there is no `es-init` folder there, say that the easy-spec set is incomplete, tell the user to reinstall it as the easy-spec README says, and stop. Below are all the calls, in order: copy them, do not explore with `--help`. A wrong call prints the right one.
 
+`.es/config.env` is the tool's file: never open it, not even while looking around the project (no `cat`, no `grep` over `.es/*`). `python3 <folder>/scripts/es.py config` shows its options.
+
 1. Start: it decides the scope and prints it with the four options, the criteria beside their proofs, the documents, the files, the problems it found and the rules of the verification; follow them. With an ID it verifies only that spec; with `all`, the whole project, whatever the branch; without either, with `GIT=agent` what the branch changed or, on the base branch, the whole project; with `GIT=user`, always the whole project. Read the project file in the same command:
    `cat .es/project.md; python3 <folder>/scripts/es.py verify SPC-001`
    If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request. Exit 1 with a full output means the tool found problems: they are part of the result.

@@ -15,5 +15,10 @@
 - C13: evals/init-remote-base - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> failed, matching the log: origin/main and only documentation asked, but `cat .es/config.env` (FIX-001)
 - C14: evals/backlog-nothing-lost - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> passed, matching the backlog file
 - C15: evals/ - 16 scenarios in one call: all ended passed or failed; spec-bug and code-hidden-gap run again after their checks were corrected, both passed (final: 10 passed, 6 failed); times over 30 s explained in scenario.md; failures are FIX-001 to FIX-005 in .es/backlog/fixes.md; spec-hidden-gap run again after its check was corrected: it asked both questions and failed only on FIX-001
-- C16: command git diff origin/main --stat -- skills benchmarks; grep -niE 'claude|codex|agy' evals/run.py -> both print nothing
+- C16: command git diff origin/main --stat -- benchmarks; grep -niE 'claude|codex|agy' evals/run.py -> both print nothing
 - C17: tests/test_evals.py - test_an_error_of_the_cli_is_not_measured
+- C18: PENDING, scenarios still running
+- C19: PENDING, scenarios still running
+- C20: PENDING, scenarios still running
+- C21: PENDING, scenarios still running
+- C22: tests/test_es.py - test_a_command_criterion_takes_the_command_and_not_a_test

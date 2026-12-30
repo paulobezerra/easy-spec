@@ -1399,6 +1399,20 @@ def criterion_texts(doc):
     return {code(m.group(1)): m.group(2) for m in matches if m}
 
 
+def command_problems(record, doc):
+    """A command criterion proven with something else, such as the test that runs the command."""
+    problems = []
+    for name, text in criterion_texts(doc).items():
+        number, proof = record.proofs.get(name, (None, ""))
+        if proof_type(text) == "command" and proof and not PENDING.match(proof):
+            wrong = form_problem(None, "command", proof)
+            if wrong:
+                problems.append({"file": record.name, "line": number,
+                                 "message": f"{name} is [command], and such a proof {wrong}.",
+                                 "fix": "Write 'command <what ran> -> <result>'."})
+    return problems
+
+
 def criteria_of(root, folder):
     """Each criterion beside its proof and the lines of the cited tests, with what the tool finds wrong."""
     doc, criteria = parse_spec(root, folder / "spec.md")
@@ -1706,7 +1720,7 @@ def check(root, target):
         elif path.name == "proofs.md":
             doc, criteria = parse_spec(root, path.parent / "spec.md")
             record, pending = parse_proofs(root, path, criteria)
-            problems = record.problems
+            problems = record.problems + command_problems(record, doc)
         elif path.parent.name == "backlog":
             problems = check_backlog(root, path)
         elif is_document(root, path):
@@ -1721,7 +1735,7 @@ def check(root, target):
         problems, files = list(doc.problems), [doc.name]
         if (folder / "proofs.md").is_file():
             record, pending = parse_proofs(root, folder / "proofs.md", criteria)
-            problems += record.problems
+            problems += record.problems + command_problems(record, doc)
             files.append(record.name)
         else:
             pending = list(criteria)
@@ -1765,6 +1779,7 @@ def check_before_commit(root, item_id, files):
             problems += record.problems
             pending += left
             if folder in records:  # other records, older ones included, stop nothing
+                problems += command_problems(record, doc)
                 for name, text in criterion_texts(doc).items():
                     number, proof = record.proofs.get(name, (None, ""))
                     problems += [{"file": record.name, "line": number, **missing_test(name, path, test)}
