@@ -1,6 +1,6 @@
 # es-spec
 
-Specs: EAS-001, EAS-006, SPC-003
+Specs: EAS-001, EAS-006, SPC-003, SPC-004
 
 ## Purpose
 For whoever wants to specify work before doing it: `es-spec` turns a request or a backlog item into a short spec with testable acceptance criteria, tasks and waves.
@@ -13,7 +13,7 @@ The agent reads `.es/project.md` and the request, gets the rules of the types th
 Types: `new`, `improvement`, `bug`, `refactor`, `no-code` (documentation, prompt, configuration) and `general`.
 
 ### Documents as a shortcut
-After the rules, `spec` lists every document under `docs/`, subfolders included, sorted by path: path, title (first `#` heading) and the entries of its `Files:` line, as far as it has them. One that cannot be read shows only its path. With no document, nothing is added.
+After the rules, `spec` lists every document under `docs/`, subfolders included, sorted by path: path, title (first `#` heading) and the entries of its `## Files` section, as far as it has them. One that cannot be read shows only its path. With no document, nothing is added.
 
 The agent picks by title the documents related to the request, opens only those, in one command, and starts from the files they list instead of searching the project. It cites no document by hand in the spec and does not check them against the code, which is the work of `es-verify` (see `es-verify.md`). The list does not depend on `VERIFY_DOCS`.
 
@@ -29,8 +29,13 @@ The agent weighs the work by four values, printed by `spec`: first whether it is
 
 - The ID is the one given; otherwise the next free number of the front, or `SPC-NNN`.
 - The file is `.es/specs/<ID>-<short title>/spec.md`, the title cut to at most six words and 40 characters. Every later call takes only the ID and also finds folders named by the ID alone.
-- An ID that already has a spec is refused: here and, with `GIT=agent`, on a local branch.
-- With `GIT=agent` it also creates the branch `feature/`, `bugfix/`, `chore/` (no-code) or `refactor/` followed by the folder name. The branch starts from `BASE_BRANCH`, or from the current branch when the base lacks the committed `.es/project.md` and `.es/config.env`. With `GIT=user` git is not touched and no branch is looked at: the ID and the next number come from what is in the folder.
+- An ID that already has a spec is refused: here and, with `GIT=agent`, on a local branch or on a remote `BASE_BRANCH`, which the refusal names.
+- With `GIT=agent` it also creates the branch `feature/`, `bugfix/`, `chore/` (no-code) or `refactor/` followed by the folder name. With `GIT=user` git is not touched and no branch is looked at: the ID and the next number come from what is in the folder.
+
+### Where the branch starts
+With `GIT=agent` and a remote, `new spec` fetches first (the remote of a remote `BASE_BRANCH`, else git's default). A failed fetch stops the call with nothing created.
+
+The new branch has no upstream and always starts from `BASE_BRANCH`, whatever the current branch. A base without the committed `.es/project.md` and `.es/config.env` stops the call: a remote base lacks them until the setup commit is pushed.
 
 ### Contents
 Sections: Objective, Context, Acceptance criteria, Tasks and Waves.

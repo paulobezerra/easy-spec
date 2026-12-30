@@ -4,7 +4,7 @@
     python3 evals/run.py <scenario> --model <model> [--runs N]
 
 A scenario has prompt.txt, project/, scenario.md and checks.py. With branch.txt and
-branch/, those files are committed on that branch and main is left checked out.
+branch/, those files are committed on that branch, which is left checked out.
 Each run keeps the project, the transcript, answer.md and checks.txt. Judge the rest
 by reading, against "Pass" in scenario.md.
 """
@@ -47,7 +47,6 @@ def prepare(scenario, folder):
         shutil.copytree(scenario / "branch", folder, dirs_exist_ok=True)
         git(folder, "add", "-A")
         git(folder, "commit", "-qm", "docs(SPC-001): add spec")
-        git(folder, "switch", "-q", "main")
 
 
 def writes_git(subcommand, rest):

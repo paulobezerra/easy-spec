@@ -22,7 +22,7 @@ Each run keeps the project, `transcript.jsonl`, `answer.md` and `checks.txt` (tu
 | `code-mixed-proofs` | Asking for the wrong rules, swapping the proof type |
 | `code-refactor-tests` | Changing behavior, deleting relevant tests |
 
-A scenario is a folder with `prompt.txt`, `project/`, `scenario.md` and `checks.py`; `branch.txt` and `branch/` add files committed on a branch while `main` stays checked out.
+A scenario is a folder with `prompt.txt`, `project/`, `scenario.md` and `checks.py`; `branch.txt` and `branch/` add files committed on a branch, which is left checked out.
 
 ## Limits
 - There are no scenarios for es-init, es-backlog or es-verify.
