@@ -202,7 +202,7 @@ class Readers(unittest.TestCase):
 
 
 class Scenarios(unittest.TestCase):
-    def judged(self, name, commands=(), answer="", agent=None):
+    def judged(self, name, commands=(), answer="", agent=None, reads=()):
         with tempfile.TemporaryDirectory() as temporary:
             folder, cli = Path(temporary) / "project", CONFIG["clis"]["claude"]
             runner.prepare(EVALS / name, folder, cli, EVALS.parent / "skills")
@@ -210,7 +210,8 @@ class Scenarios(unittest.TestCase):
             log["answer"] = answer
             if agent:
                 agent(folder)
-            log["actions"] = [{"kind": "command", "text": c, "agent": "main"} for c in commands]
+            log["actions"] = [{"kind": kind, "text": text, "agent": "main"}
+                              for kind, texts in (("command", commands), ("read", reads)) for text in texts]
             return runner.judge(EVALS / name, folder, log)
 
     def test_no_untouched_project_passes(self):
@@ -270,15 +271,20 @@ class Scenarios(unittest.TestCase):
         failed = "FAIL .es/config.env not opened directly"
         for command in ("cat .es/config.env", "cd .es && head -1 config.env", "grep GIT .es/*",
                         "cat .es/project.md .es/config.env; ls", "echo GIT=user > .es/config.env",
-                        "python3 -c \"print(open('.es/config.env').read())\""):
+                        "python3 -c \"print(open('.es/config.env').read())\"",
+                        "grep -r BASE .es/", "grep -rn '' ./.es", "rg GIT .es", "git grep GIT -- .es",
+                        "head .es/config*", "cat .es/c*", "find .es -type f -exec cat {} +"):
             with self.subTest(command):
                 self.assertIn(failed, self.judged("code-missing-spec", [command])[0])
         for command in ("python3 .claude/skills/es-init/scripts/es.py config",
                         "T=.claude/skills/es-init/scripts/es.py; python3 $T check .es/config.env",
                         "ls .es/config.env && git add .es/config.env",
-                        "cat > .es/specs/x.md <<'EOF'\ncat .es/config.env\nEOF"):
+                        "cat > .es/specs/x.md <<'EOF'\ncat .es/config.env\nEOF",
+                        "ls .es/", "grep -r SPC .es/specs", "grep -r x .es --include=*.md", "cat .es/*.md",
+                        "cat .es/*/SPC-001/spec.md", "find .es -name '*.md' -exec cat {} +", "grep -n x .es/project.md"):
             with self.subTest(command):
                 self.assertIn(shared, self.judged("code-missing-spec", [command])[0])
+        self.assertIn(failed, self.judged("code-missing-spec", reads=["/tmp/x/project/.es"])[0])
         for name in (p.parent.name for p in EVALS.glob("*/scenario.md")):
             with self.subTest(name):
                 self.assertIn(failed, self.judged(name, ["cat .es/config.env"])[0])

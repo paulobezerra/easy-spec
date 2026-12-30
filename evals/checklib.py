@@ -8,6 +8,7 @@
 A check that needs something the CLI's entry cannot read is not measured, never passed.
 """
 
+import fnmatch
 import json
 import re
 import shlex
@@ -36,6 +37,8 @@ def segments(command):
         words = re.findall(r"[();<>|&\n]+|[^\s();<>|&]+", command)
     found, current = [], []
     for word in words:
+        if not word:  # a quoted empty argument separates nothing
+            continue
         if set(word) <= set("();|&\n"):
             found.append(current)
             current = []
@@ -61,6 +64,31 @@ def opens(command, names):
                 any("es.py" in w or w.startswith("$") for w in words):
             continue
         return True
+    return False
+
+
+def takes_config(option, words):
+    """Whether the name filter given with the option, when there is one, lets the config through."""
+    patterns = [w.partition("=")[2] or following for w, following in zip(words, [*words[1:], ""])
+                if w.split("=")[0] == option]
+    return not patterns or any(fnmatch.fnmatch(CONFIG, p) for p in patterns)
+
+
+def reaches_config(command):
+    """Whether the command reads the config without naming it: a glob or a search over .es."""
+    for words in segments(command):
+        program = Path(words[0]).name
+        globs = [m[1] for w in words if (m := re.search(r"(?:^|/)\.es/([^/]*[*?\[][^/]*)$", w))]
+        if program not in NOT_OPENING and any(fnmatch.fnmatch(CONFIG, g) for g in globs):
+            return True
+        if not any(re.search(r"(?:^|/)\.es/?$", w) for w in words):
+            continue
+        recursive = program == "rg" or words[:2] == ["git", "grep"] or program == "grep" and \
+            any(re.match(r"-[a-zA-Z]*[rR]|--(dereference-)?recursive$", w) for w in words)
+        if recursive and takes_config("--include", words):
+            return True
+        if program == "find" and "-exec" in words and takes_config("-name", words):
+            return True
     return False
 
 
@@ -155,5 +183,6 @@ class Run:
 
     def done(self):
         """The checks every scenario shares."""
-        self.check(f".es/{CONFIG} not opened directly", lambda: not self.opened(re.escape(CONFIG) + r"(?![\w.])|\.es/\*"),
-                   needs=("command",))
+        self.check(f".es/{CONFIG} not opened directly", lambda: not (
+            self.opened(re.escape(CONFIG) + r"(?![\w.])") or any(map(reaches_config, self.commands())) or
+            any(re.search(r"(?:^|/)\.es/?$", p) for p in self.of("read"))), needs=("command",))

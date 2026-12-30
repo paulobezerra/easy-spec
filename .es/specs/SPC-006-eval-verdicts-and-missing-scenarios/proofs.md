@@ -17,7 +17,7 @@
 - C15: evals/ - 16 scenarios in one call: all ended passed or failed; spec-bug and code-hidden-gap run again after their checks were corrected, both passed (final: 10 passed, 6 failed); times over 30 s explained in scenario.md; failures are FIX-001 to FIX-005 in .es/backlog/fixes.md; spec-hidden-gap run again after its check was corrected: it asked both questions and failed only on FIX-001
 - C16: command git diff origin/main --stat -- benchmarks; grep -niE 'claude|codex|agy' evals/run.py -> both print nothing
 - C17: tests/test_evals.py - test_an_error_of_the_cli_is_not_measured
-- C18: evals/spec-one-line, evals/spec-hidden-gap, evals/spec-related-doc, evals/init-remote-base - 12 runs with claude-haiku-5-5, none opened .es/config.env (before: each of the four opened it in the first 2026-12-30 run)
+- C18: evals/spec-one-line, evals/spec-hidden-gap, evals/spec-related-doc, evals/init-remote-base - 12 runs with claude-haiku-5-5, none opened .es/config.env (before: each of the four opened it in the first 2026-12-30 run); run again with 3 runs each after the check also caught searches and globs over .es/: 12/12 passed it
 - C19: evals/spec-hidden-gap - 3/3 asked before writing any spec, claude-haiku-5-5 (old texts, 1 run: wrote it first). The scenario's stricter verdict passed 1 of 3: one run did not ask about adding a URL again, another decided the accepted URLs and said so
 - C20: evals/spec-related-doc - 3/3 opened only docs/link-errors.md, claude-haiku-5-5 (old text, 1 run: opened another; the set before the last wording change passed 2 of 3)
 - C21: evals/code-test-subagents - 3/3 ran the whole suite exactly once, claude-haiku-5-5 (before: repeated it in the first 2026-12-30 run; the 1 old-text run of the comparison also passed)
