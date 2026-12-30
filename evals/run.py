@@ -2,11 +2,13 @@
 """Run one scenario in a throwaway project. It is cheap: run it with a cheap model
 whenever the text it covers changes, without asking.
 
-    python3 evals/run.py <scenario> --model <model> [--runs N]
+    python3 evals/run.py [<scenario> ...] [--model <model>] [--effort <level>] [--runs N]
+
+With nothing named, every scenario runs, with the cheap model. All runs go in parallel
+and each agent is killed after 3 minutes.
 
 A scenario has prompt.txt, project/, scenario.md and checks.py. With branch.txt and
 branch/, those files are committed on that branch, which is left checked out.
-The runs of one call go in parallel.
 Each run keeps the project, the transcript, answer.md and checks.txt. Judge the rest
 by reading, against "Pass" in scenario.md.
 """
@@ -16,14 +18,19 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
 REPO = EVALS.parent
+MODEL = "claude-haiku-5-5"
+LIMIT = 180
+AGENTS = set()
 READ_ONLY = {"status", "diff", "log", "show", "rev-parse", "ls-files", "ls-tree", "cat-file", "for-each-ref",
              "blame", "merge-base", "describe", "shortlog", "grep", "symbolic-ref", "check-ignore", "help", "--version"}
 GIT_CALL = re.compile(r"(?:^|[;&|(\n]|\$\()[ \t]*git((?:[ \t]+(?:-[Cc][ \t]+\S+|--?[\w-]+(?:=\S+)?))*)"
@@ -113,20 +120,38 @@ def environment():
             if k == "CLAUDE_CONFIG_DIR" or not (k.startswith("CLAUDE") or k == "ANTHROPIC_MODEL")}
 
 
-def run(scenario, prompt, model, target):
+def kill(process):
+    """The whole group: a command the agent left running would hold the pipes open."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def agent(command, folder):
+    process = subprocess.Popen(command, cwd=folder, env=environment(), stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    AGENTS.add(process)
+    try:
+        output, errors = process.communicate(timeout=LIMIT)
+        code = process.returncode
+    except subprocess.TimeoutExpired:
+        kill(process)
+        output, errors = process.communicate()
+        errors, code = f"cut at {LIMIT} s".encode(), "cut"
+    AGENTS.discard(process)
+    return output.decode("utf-8", "replace"), errors.decode("utf-8", "replace"), code
+
+
+def run(scenario, prompt, model, effort, target):
+    started = time.monotonic()
     folder = target / "project"
     folder.mkdir(parents=True)
     prepare(scenario, folder)
-    try:
-        done = subprocess.run(
-            ["claude", "-p", prompt, "--model", model, "--output-format", "stream-json", "--verbose",
-             "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "acceptEdits",
-             "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"],
-            cwd=folder, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL,
-            env=environment())
-        output, errors, code = done.stdout, done.stderr, done.returncode
-    except subprocess.TimeoutExpired as cut:
-        output, errors, code = (cut.stdout or b"").decode("utf-8", "replace"), "cut at 180 s", "cut"
+    output, errors, code = agent(
+        ["claude", "-p", prompt, "--model", model, "--output-format", "stream-json", "--verbose",
+         "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "acceptEdits", *(["--effort", effort] if effort else []),
+         "--allowedTools", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"], folder)
     (folder.parent / "transcript.jsonl").write_text(output, encoding="utf-8")
     commands, result = read_transcript(output)
     checks = [f"exit {code} {errors.strip()[-500:]}", *summary(commands, result),
@@ -138,23 +163,38 @@ def run(scenario, prompt, model, target):
                              capture_output=True, text=True, timeout=120)
     checks += ["checks:", checked.stdout + checked.stderr]
     (folder.parent / "checks.txt").write_text("\n".join(checks) + "\n", encoding="utf-8")
-    return target
+    return round(time.monotonic() - started)
 
 
 def main():
+    names = sorted(p.parent.name for p in EVALS.glob("*/scenario.md"))
     parser = argparse.ArgumentParser()
-    parser.add_argument("scenario", choices=sorted(p.parent.name for p in EVALS.glob("*/scenario.md")))
-    parser.add_argument("--model", required=True)
+    parser.add_argument("scenarios", nargs="*", metavar="scenario", help=", ".join(names))
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--effort", help="low is faster, but some scenarios then fail")
     parser.add_argument("--runs", type=int, default=1)
     options = parser.parse_args()
-    scenario = EVALS / options.scenario
-    prompt = (scenario / "prompt.txt").read_text(encoding="utf-8").strip()
-    out = Path(tempfile.mkdtemp(prefix=f"es-eval-{options.scenario}-"))
-    with ThreadPoolExecutor(max_workers=options.runs) as pool:
-        for folder in pool.map(lambda number: run(scenario, prompt, options.model, out / f"run{number}"),
-                               range(1, options.runs + 1)):
-            print(f"run {folder.name[3:]}: {folder}", flush=True)
-    print(f"model {options.model}, runs {options.runs}")
+    unknown = sorted(set(options.scenarios) - set(names))
+    if unknown:
+        parser.error(f"unknown scenario: {', '.join(unknown)}")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    out = Path(tempfile.mkdtemp(prefix="es-eval-"))
+    jobs = [(name, number) for name in options.scenarios or names for number in range(1, options.runs + 1)]
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        running = {}
+        for name, number in jobs:
+            prompt = (EVALS / name / "prompt.txt").read_text(encoding="utf-8").strip()
+            target = out / name / f"run{number}"
+            running[pool.submit(run, EVALS / name, prompt, options.model, options.effort, target)] = (name, number, target)
+        try:
+            for done in as_completed(running):
+                name, number, target = running[done]
+                print(f"{name} run {number}, {done.result()} s: {target}", flush=True)
+        except BaseException:  # Ctrl-C too: an agent left alive goes on spending tokens
+            for process in list(AGENTS):
+                kill(process)
+            raise
+    print(f"model {options.model}, effort {options.effort or 'default'}, runs {options.runs}")
 
 
 if __name__ == "__main__":
