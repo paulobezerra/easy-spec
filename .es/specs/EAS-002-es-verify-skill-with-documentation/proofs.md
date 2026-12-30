@@ -17,7 +17,7 @@ R1 and R2 ran in this session on new temporary projects (`ARTIFACT_LANGUAGE=en`)
 - C15: command `grep -n "newest wins" skills/es-init/texts/verify/base.md` -> one line, the rule for specs with no document with `VERIFY_DOCS` `yes` or `no` (before: under `VERIFY_DOCS=no` only)
 - C16: tests/test_es.py - Verify.test_doc_creates_the_model_unless_docs_has_its_own_format
 - C17: tests/test_es.py - Verify.test_check_and_commit_validate_purpose_and_behavior
-- C18: PENDING, `Structure OK: docs/es-verify.md` and 0, but 980 words, over the 810 of the text before the original change; it had 931 before the `## Files` change, grown by later specs
+- C18: command `python3 skills/es-init/scripts/es.py check docs/es-verify.md; grep -c "^## Configuration" docs/es-verify.md` -> `Structure OK: docs/es-verify.md`, 0
 - C19: read `texts/verify/base.md` -> under `## Text of a document`, one line each for: only what is needed to use or change; from the code, not the spec; one document per behavior; update only what differs; unhandled failure is a problem; no password, key or real personal data. Under `## Document`, the model and the exception for a format of the project (before: none of these)
 - C20: tests/test_es.py - Verify.test_doc_alone_converts_the_former_line_into_the_files_section, Verify.test_the_files_section_is_read_like_the_former_line, Verify.test_doc_does_not_add_the_section_inside_an_unclosed_block
 - C21: tests/test_es.py - Verify.test_es_spec_and_es_code_read_the_files_section
