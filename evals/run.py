@@ -347,7 +347,7 @@ def run(scenario, target, options):
         env["HOME"] = str(home)
     output, errors, code = agent(command, folder, env, options["limit"])
     (target / "transcript.jsonl").write_text(output, encoding="utf-8")
-    log = read_log(output, cli, home)
+    log = read_log(output, cli, home or Path.home())
     (target / "answer.md").write_text(log["answer"], encoding="utf-8")
     seconds = round(time.monotonic() - started)
     checks, note = "", ""

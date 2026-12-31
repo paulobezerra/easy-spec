@@ -264,7 +264,7 @@ class Run:
         a question and the bold numbered headings, where the subject may sit."""
         units = [u for u in re.split(r"(?<=[.!?])\s+|\n", self.answer) if ASKS.search(u)]
         if headings:
-            units += re.findall(r"(?m)^\W*\d+[.)].*\?|^\*\*\d+[.)].*", self.answer)
+            units += re.findall(r"(?m)^\W*\d+[.)].*\?|^(?:\*\*\d+[.)]|\d+[.)] \*\*).*", self.answer)
             # The paragraph under a title that says it is the question.
             units += re.findall(r"(?im)^[#*> \t]*question\b.*:\W*\n\s*\n?(.*\?.*)$", self.answer)
         return units

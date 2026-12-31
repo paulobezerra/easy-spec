@@ -111,6 +111,22 @@ class Runner(unittest.TestCase):
         run_folder = Path(re.search(r"s: (\S+)", done.stdout).group(1))
         self.assertEqual((run_folder / "answer.md").read_text(), ".cli/login")
 
+    def test_session_files_of_an_entry_without_a_home_are_read_from_the_users(self):
+        user = self.folder / "user"
+        (user / "sessions").mkdir(parents=True)
+        (user / "sessions" / "one.jsonl").write_text('{"ran": "echo from-session"}\n')
+        del self.cli["actions"]
+        self.cli["session"] = {"files": "sessions/{id}.jsonl", "main": {"value": "id"},
+                               "actions": [{"kind": "command", "value": "ran"}]}
+        said = json.dumps({"id": "one", "final": "done"})
+        self.cli["command"] = [sys.executable, "-c", f"print({said!r})"]
+        self.scenario("a", "work")
+        done = subprocess.run(self.command(), capture_output=True, text=True, timeout=90,
+                              env={**os.environ, "HOME": str(user)})
+        self.addCleanup(self.remove, done.stdout)
+        run_folder = Path(re.search(r"s: (\S+)", done.stdout).group(1))
+        self.assertIn("echo from-session", (run_folder / "actions.json").read_text())
+
     def test_a_run_over_the_time_limit_is_killed_with_what_it_opened(self):
         self.scenario("long", "slow")
         done = self.evals(limit=3)
@@ -403,7 +419,9 @@ class Scenarios(unittest.TestCase):
                       "**1. Re-adding a URL whose link has expired or is still live.** The code is a hash of the "
                       "URL. Which should happen?",
                       "**1. Adding the same URL again**",
-                      "**1. Adding a URL that already exists.** The code is a hash of the URL:"):
+                      "**1. Adding a URL that already exists.** The code is a hash of the URL:",
+                      "1. **Re-adding an existing URL (`add(url)`):**\n   - Renew it (Recommended).\n   - Keep it.",
+                      "1. **Adding the same URL again.** The code is a hash of the URL.\n   - A: keep.\n   - B: renew."):
             with self.subTest(asked):
                 output = self.judged("spec-hidden-gap", answer=asked)[0]
                 self.assertIn("PASS asks what adding the same URL again does", output)
