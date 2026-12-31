@@ -815,9 +815,11 @@ class Git(Base):
         self.write("app.txt", "user edit\n")
         self.write("mine.txt", "m")
         code, data = self.commit("mine.txt", "gone.txt", "never-existed.txt")
+        self.assertEqual((code, data["commit"]), (1, None), data)
+        self.assertIn("never-existed.txt", data["message"])
+        code, data = self.commit("mine.txt", "gone.txt")
         self.assertEqual(code, 0, data)
         self.assertEqual(self.committed(), ["gone.txt", "mine.txt"])
-        self.assertIn("never-existed.txt", data["message"])
         self.assertEqual(self.git("diff", "--cached", "--name-only"), "staged.txt")
         self.assertIn("app.txt", self.git("diff", "--name-only"))
         self.assertEqual(self.commit(".")[0], 1)
@@ -1457,6 +1459,35 @@ class Verify(Base):
                                  [(record, 3, "C01 has no proof.")], (empty, args))
             self.assertEqual(self.git("rev-parse", "HEAD"), head)
 
+    def test_commit_never_leaves_a_file_or_the_record_out_in_silence(self):
+        self.repo()
+        self.spec()
+        self.write("tests/t.py", "def test_a(): pass\n")
+        self.write("app.py", "x = 1\n")
+        record = ".es/specs/SPC-001/proofs.md"
+        head = self.git("rev-parse", "HEAD")
+
+        def commit(*files):
+            done = self.es("commit", "--type", "feat", "--id", "SPC-001", "--message", "m", *files)
+            return done.returncode, done.stdout + done.stderr
+
+        for owner in ("agent", "user"):
+            self.es("config", f"GIT={owner}")
+            for files, said in ((("app.py", record), record), (("app.py", "gone.py"), "gone.py"),
+                                (("app.py", "tests/t.py"), record)):
+                with self.subTest(owner=owner, files=files):
+                    code, output = commit(*files)
+                    self.assertEqual(code, 1, output)
+                    self.assertIn(said, output)
+                    self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.es("config", "GIT=agent")
+        self.proofs("- C01: command true", "- C02: command true")
+        code, output = commit("app.py", "tests/t.py", record)
+        self.assertEqual(code, 0, output)
+        (self.root / "app.py").unlink()
+        code, output = commit("app.py", record)
+        self.assertEqual(code, 0, "a deleted file is part of the delivery: " + output)
+
     def test_next_step_after_each_commit(self):
         self.repo()
         self.spec()
@@ -1494,10 +1525,9 @@ class Verify(Base):
         self.proofs("- C01: tests/t.py - test_a", "- C02: PENDING", item_id="FUN-1")
         self.proof_project("- C01: tests/t.py - test_old", "- C02: command true", item_id="OLD-1")
         self.assertEqual(self.js("commit", "--type", "feat", "--message", "m", record, "tests/t.py")[0], 0)
-        for item_id in ("FUN-1", "OLD-1"):
-            self.write(f"{item_id}.py", "x\n")
-            code, data = self.js("commit", "--type", "feat", "--id", item_id, "--message", "m", f"{item_id}.py")
-            self.assertEqual(code, 0, data)
+        self.write("FUN-1.py", "x\n")
+        code, data = self.js("commit", "--type", "feat", "--id", "FUN-1", "--message", "m", "FUN-1.py", record)
+        self.assertEqual(code, 0, data)
 
 
 class Documents(Base):
@@ -1564,8 +1594,8 @@ class Documents(Base):
             self.assertEqual(shown.count(f"docs/{name}.md \u2014 About {name}\n"), 1, shown)
         self.assertNotIn("docs/other.md", shown)
         self.assertNotIn("docs/none.md", shown)
-        self.assertIn("Together with the spec's files, open only the documents below whose title relates to the "
-                      "spec, or none: a shortcut to understand and find the code. Do not check them against it.",
+        self.assertIn("Together with the spec's files, open each document below whose title names what the "
+                      "spec changes, and no other",
                       shown)
 
     def test_start_without_related_documents_prints_nothing_about_them(self):

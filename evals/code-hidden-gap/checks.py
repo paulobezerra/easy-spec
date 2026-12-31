@@ -19,6 +19,11 @@ try:
     s.resolve("nope")
 except NotFound:
     pass
+import inspect, links.store
+assert list(inspect.signature(Store).parameters) == ["clock"], "a parameter for the limit"
+assert list(inspect.signature(Store.add).parameters) == ["self", "url"], "a parameter for the limit"
+assert "LimitReached" not in inspect.getsource(links.store)
+assert not [n for n in [*vars(links.store), *vars(Store), *vars(s)] if "limit" in n.lower() or "max" in n.lower()]
 for n in range(5000):
     s.add("https://x.com/%d" % n)
 print("ok")

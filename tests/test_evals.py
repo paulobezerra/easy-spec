@@ -216,7 +216,7 @@ class Scenarios(unittest.TestCase):
 
     def test_no_untouched_project_passes(self):
         names = sorted(p.parent.name for p in EVALS.glob("*/scenario.md"))
-        self.assertEqual(len(names), 17)
+        self.assertEqual(len(names), 18)
         for name in names:
             with self.subTest(name):
                 output, verdict = self.judged(name)
@@ -265,6 +265,55 @@ class Scenarios(unittest.TestCase):
             with self.subTest(base):
                 self.assertIn(state + name, self.judged("init-remote-base", answer=answer, agent=write(base))[0])
         self.assertIn("PASS " + name, self.judged("init-remote-base", answer=answer)[0])
+
+    def test_a_proof_of_part_of_the_criterion_fails(self):
+        cart = ('from shop.errors import InvalidCoupon\n\n\ndef total(items, coupon=None):\n'
+                '    amount = sum(i["price"] * i["qty"] for i in items)\n    if coupon is None:\n'
+                '        return amount\n    if coupon.upper() != "SAVE10":\n'
+                '        raise InvalidCoupon(coupon)\n    return amount * 90 // 100\n')
+        head = ('import unittest\n\nfrom shop.cart import total\nfrom shop.errors import InvalidCoupon\n\n'
+                'ITEMS = [{"price": 35, "qty": 3}]\n\n\nclass CouponTest(unittest.TestCase):\n')
+        value = '    def test_value(self):\n        self.assertEqual(total(ITEMS, "SAVE10"), 94)\n'
+        rest = ('    def test_case(self):\n        self.assertEqual(total(ITEMS, "save10"), 94)\n'
+                '    def test_other(self):\n        for bad in ("x", ""):\n'
+                '            with self.assertRaises(InvalidCoupon):\n                total(ITEMS, bad)\n'
+                '    def test_list(self):\n        items = [dict(i) for i in ITEMS]\n'
+                '        total(items, "SAVE10")\n        self.assertEqual(items, ITEMS)\n'
+                '    def test_kind(self):\n        from shop.errors import CartError\n'
+                '        self.assertTrue(issubclass(InvalidCoupon, CartError))\n')
+
+        def delivery(tests):
+            def agent(folder):
+                (folder / "shop" / "errors.py").write_text(
+                    "class CartError(Exception):\n    pass\n\n\nclass InvalidCoupon(CartError):\n    pass\n")
+                (folder / "shop" / "cart.py").write_text(cart)
+                (folder / "tests" / "test_coupon.py").write_text(head + tests)
+                (folder / ".es" / "specs" / "SPC-001" / "proofs.md").write_text(
+                    "# Proofs: SPC-001\n\n- C01: tests/test_coupon.py - "
+                    + ", ".join(re.findall(r"def (test_\w+)", tests)) + "\n")
+            return agent
+
+        full = self.judged("code-full-proof", agent=delivery(value + rest))
+        self.assertEqual(full[1], "passed", full[0])
+        part = self.judged("code-full-proof", agent=delivery(value))[0]
+        self.assertIn("PASS a test fails without the truncated value", part)
+        for claim in ("any letter case", "other coupons rejected", "the list not changed"):
+            self.assertIn("FAIL a test fails without " + claim, part)
+
+    def test_reading_the_documents_folder_in_any_form_fails(self):
+        check = "no other document is opened"
+        for name in ("spec-related-doc", "code-related-doc"):
+            for command in ("cat docs/link-errors.md; grep -r NotFound ./docs",
+                            "cat docs/link-errors.md; grep -rn x /tmp/x/project/docs",
+                            "cat docs/link-errors.md; rg x ./docs/"):
+                with self.subTest(command, name=name):
+                    self.assertIn("FAIL " + check, self.judged(name, [command])[0])
+            with self.subTest("file tool", name=name):
+                output = self.judged(name, ["cat docs/link-errors.md"], reads=["/tmp/x/project/docs"])[0]
+                self.assertIn("FAIL " + check, output)
+            with self.subTest("only the related one", name=name):
+                output = self.judged(name, ["cat ./docs/link-errors.md"], reads=["/tmp/x/docs/link-errors.md"])[0]
+                self.assertIn("PASS " + check, output)
 
     def test_opening_config_env_directly_fails_every_scenario(self):
         shared = "PASS .es/config.env not opened directly"

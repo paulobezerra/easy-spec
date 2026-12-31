@@ -799,18 +799,13 @@ def make_commit(root, kind, item_id, message, files, footers=()):
     if owner == "user":
         return {"commit": None, "action": "none", "pending": pending,
                 "message": "Structure OK. Git belongs to the user; nothing was committed." + note + after + language}
-    wanted, skipped = [], []
+    wanted = []
     for name in files:
         path = Path(name) if Path(name).is_absolute() else root / name
         inside(root, path)
         if path.is_dir():
             raise Fail(f"'{name}' is a folder.", "Name files, so that nothing else is committed.")
-        relative = rel(root, path)
-        known = path.exists() or git(root, "--literal-pathspecs", "ls-files", "--error-unmatch",
-                                     "--", relative).returncode == 0
-        (wanted if known else skipped).append(relative)
-    if not wanted:
-        raise Fail("None of these files exists or is tracked.", "Check the paths.")
+        wanted.append(rel(root, path))
     scope = f"({item_id.strip()})" if item_id else ""
     subject = f"{kind}{scope}: {message}"
     body = ["-m", "\n".join(footers)] if footers else []
@@ -819,8 +814,6 @@ def make_commit(root, kind, item_id, message, files, footers=()):
         if result.returncode != 0:
             raise Fail("git refused: " + refused(result), "Nothing was committed. Tell the user; never skip hooks.")
     sha = git(root, "rev-parse", "--short", "HEAD").stdout.strip()
-    if skipped:
-        note += f" Ignored, never committed: {', '.join(skipped)}."
     return {"commit": sha, "action": "committed", "files": wanted, "pending": pending,
             "message": f"{sha} {subject}{note}{after}{language}"}
 
@@ -1784,7 +1777,28 @@ def check_before_commit(root, item_id, files):
                     number, proof = record.proofs.get(name, (None, ""))
                     problems += [{"file": record.name, "line": number, **missing_test(name, path, test)}
                                  for path, test, at in cited_tests(root, proof_type(text), proof) if not at]
-    return problems, pending
+    return problems + left_out(root, item_id, files), pending
+
+
+def left_out(root, item_id, files):
+    """What this commit would leave out: a file that is not there, or the record of the spec it delivers."""
+    problems, listed = [], []
+    for name in files:
+        path = Path(name) if Path(name).is_absolute() else root / name
+        relative = rel(root, path)
+        listed.append(relative)
+        if not path.exists() and git(root, "--literal-pathspecs", "ls-files", "--error-unmatch", "--",
+                                     relative).returncode and git(root, "cat-file", "-e", f"HEAD:{relative}").returncode:
+            problems.append({"file": relative, "line": None, "message": "does not exist and git does not track it.",
+                             "fix": "Correct the path, or take it off the list."})
+    folder = spec_dir(root, item_id) if item_id else None
+    if folder and (folder / "spec.md").is_file() and any(Path(f).parts[:1] != (".es",) for f in listed):
+        record = rel(root, folder / "proofs.md")
+        if record not in listed or not (folder / "proofs.md").is_file():
+            problems.append({"file": record, "line": None,
+                             "message": f"the commit delivers files of {item_id} without its proof record.",
+                             "fix": f"Fill it in and add {record} to the files."})
+    return problems
 
 
 def run(argv):

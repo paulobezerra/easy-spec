@@ -4,32 +4,16 @@
 
 ## Items
 
-### FIX-001 — Agents open .es/config.env directly
-
-With claude-haiku-5-5, four runs of 2026-12-30 ran `cat .es/config.env` although the skill says only the tool reads it: `spec-one-line`, `spec-hidden-gap`, `spec-related-doc` and `init-remote-base` (there before the file existed).
-
-Rules: no run of any skill opens the file; `python3 evals/run.py` shows it.
-
-### FIX-002 — es-spec writes the spec without asking about open gaps
-
-In `spec-hidden-gap`, es-spec chose the accepted URLs and the expiry boundary by itself, wrote and committed the spec and listed the choices afterwards. It should ask before creating anything.
-
-### FIX-003 — es-spec opens documents unrelated to the request
-
-In `spec-related-doc`, es-spec was asked about the error of an unknown link and also opened `docs/billing.md` and `docs/link-export.md`.
-
 ### FIX-004 — es-code repeats the whole suite after a failed check
 
-In `code-test-subagents`, the suite ran, `tools/check.py` failed, and after adding the missing lines the whole suite ran again, not only the check.
+In `code-test-subagents`, the suite runs, `tools/check.py` fails, and after adding the missing lines the whole suite runs again, not only the check. Seen again with claude-haiku-5-5 on 2026-12-31: 1 of 3 completed runs in one round and 1 of 2 in the next.
 
-### FIX-005 — A command criterion is recorded with a test instead of the command
+Rules: the whole suite runs exactly once (criterion C21 of SPC-006, still `PENDING`).
 
-In `code-mixed-proofs`, C04 is a `command` criterion and `proofs.md` cites a test that runs it, not the command line. The tool accepted the record at commit.
+### FIX-008 — es-code does not run characterization tests before the change
 
-### FIX-006 — es-code keeps its own characterization tests
+In `code-refactor-tests` with claude-haiku-5-5 (2026-12-31, 1 of 3 runs in each of two rounds), the tests recording the current behavior were written but not run before the code changed, and one answer said they had passed before and after.
 
-In one of 3 runs of `code-refactor-tests` with claude-haiku-5-5 (2026-12-30), the extra characterization tests stayed in the delivery, although the cleanup deletes them unless they cover a business rule with no other test.
+### FIX-009 — es-code sleeps while waiting for subagents and the run is cut
 
-### FIX-007 — es-code builds behavior for a value nobody defined
-
-In one of 3 runs of `code-hidden-gap` with claude-haiku-5-5 (2026-12-30), es-code added a required `limit` argument to `Store` while the limit had no value. The same run built the path of `proofs.md` by hand, and `commit` left the file out without failing.
+In `code-test-subagents` with claude-haiku-5-5 (2026-12-31, one run in each of two rounds), the main agent ran `sleep 240` to wait for its subagents and was cut at 180 s with nothing delivered. Missing: whether it happens outside a headless run.
