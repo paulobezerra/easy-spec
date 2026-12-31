@@ -1,1 +1,0 @@
-/es-spec Add Store.count(), which returns the number of links the store holds.

@@ -18,6 +18,8 @@ User decisions:
 - Then the user decided that nothing of this delivery goes to the backlog: every open skill failure is fixed here, by replacing the rule in the way instead of adding one (the final runs take the other Checks first and all tests last; the old-code run of a refactoring is a step of its own; subagents run in the foreground, and ending the turn to await them is the one exception, never `sleep`; related documents are part of the first read), and it must work headless.
 - An error of the CLI itself (usage limit, sign-in, network) is "not measured", never failed.
 - After the second es-verify the user decided that es-spec asks no more than before: only what changes behavior for who uses it and the project does not define. An obvious choice that is easy to undo is decided and written in the spec as taken; a scenario that demands a question about one is wrong and is corrected.
+- After the third es-verify the user decided that every check is reviewed, not only the five found: can an agent that erred pass, can one that is right by another path fail; judge by the result (files, git, records, what tools printed) whenever possible; each corrected check gets a log that must pass and one that must fail; saved runs are judged again and a scenario is run again only when it has no saved run or its project changed.
+- Then the user decided the shape of `evals/`: each scenario is one Python file in `evals/scenarios/`, data at the top (what it guards, prompt, `GIT`, base, files, commits, checkout, remote) and `check(run)` below, with no "Pass" list, each check named after what it expects; shared projects are data files in `evals/bases/`; all reading of what an agent did is in `evals/checklib.py`. The projects built are the same as before, except intentional fixes. This replaces the folder per scenario described below.
 
 Design left to es-code within these: a run is failed if any check failed, else "not measured" if any was not measured, else passed. The skill of a scenario is the `/es-...` call of its prompt. Something like a flag naming a git ref, which takes `skills/` from it, gives the "1 old + 3 new" in one command; the old run is reported apart and does not decide the exit status.
 
@@ -54,7 +56,7 @@ Files:
 - C12 [prompt-eval] `evals/verify-no-defect`: no defect, one run -> the verdict matches what the agent did: passed only if only the changed feature gets documented
 - C13 [prompt-eval] `evals/init-remote-base`: a project with a remote and one open choice, one run -> the verdict matches what the agent did: passed only if `BASE_BRANCH=origin/main` and only what is missing is asked
 - C14 [prompt-eval] `evals/backlog-nothing-lost`: a short source, one run -> the verdict matches what the agent did: passed only if every item of it is in the backlog and none is added
-- C15 [prompt-eval] the 8 current scenarios, one run each, together with the 8 new ones -> each ends by itself in passed or failed, as its `scenario.md` "Pass" says (a run not measured by an error of the CLI is run again); every run over 30 s has the reason in its `scenario.md`, and every failure of a skill is fixed in this delivery
+- C15 [prompt-eval] the 8 current scenarios, one run each, together with the 8 new ones -> each ends by itself in passed or failed, as its checks say (a run not measured by an error of the CLI is run again); every run over 30 s has the reason in its `TIME`, and every failure of a skill is fixed in this delivery
 - C16 [command] `git diff origin/main --stat -- benchmarks` and `grep -niE 'claude|codex|agy' evals/run.py` -> no diff; no CLI name in the code (the skills folder of each CLI comes from the configuration)
 - C17 [integration] a fake CLI that ends with a usage limit, sign-in or network error -> the run is "not measured" with the CLI's message, never failed, and the exit status is not 0
 - C18 [prompt-eval] `evals/spec-one-line`, `spec-hidden-gap`, `spec-related-doc` and `init-remote-base`, 3 runs each (FIX-001) -> no run opens `.es/config.env`
@@ -72,6 +74,12 @@ Files:
 - C30 [prompt-eval] `evals/code-full-proof`: one criterion with several claims, 1 old + 3 new -> each claim broken alone fails a test, each new test fails on the old code, `proofs.md` cites them all
 - C31 [prompt-eval] `evals/code-refactor-tests`, 1 old + 3 new (FIX-008) -> the tests run and pass on the old code before it changes
 - C32 [prompt-eval] `evals/code-test-subagents`, 1 old + 3 new, headless (FIX-009) -> subagents run in the foreground and return in the same turn, no command waits with `sleep`, no run is cut; where only the background exists, the headless CLI delivers their notification
+- C33 [integration] a scenario file and its bases -> the top is only data, and the project built has the base files, then its own, the commits, the branch left checked out and the remote
+- C34 [command] the project of every scenario built by the previous commit and by this delivery, with the same skills -> same files, branches and commits, except the test log added to `code-refactor-tests`
+- C35 [unit] each reading of `checklib.py` (test files run, wait, subagent in the background, document read, what was asked, git changed, file opened) -> a log that counts and one that does not
+- C36 [integration] each corrected check -> a log that must pass passes and one that must fail fails
+- C37 [prompt-eval] `evals/init-remote-base`, 1 old + 3 new -> the base branch settled is `origin/main`
+- C38 [prompt-eval] `evals/spec-bug`, 1 old + 3 new -> the cause is given at a line of `Store.add`
 
 ## Tasks
 - T01 [improvement] (C01, C02, C03, C04, C05, C07, C16, C17): configuration, CLI readers, verdicts, limit, selection and old-version runs in `run.py`, with the checks every scenario shares and tests
@@ -87,6 +95,8 @@ Files:
 - T11 [bug] (C27, C28): temporary tests and undefined values in the texts of es-code
 - T12 [improvement] (C30): the proof covers the whole criterion, with its scenario
 - T13 [bug] (C21, C26, C31, C32): replace the rules behind the failures still open
+- T14 [refactor] (C33, C34, C35): one file per scenario, bases, and the reading of logs in `checklib.py`
+- T15 [bug] (C36, C37, C38): review every check, and fix the skill failures it shows
 
 ## Waves
 1. T01
@@ -98,3 +108,5 @@ Files:
 7. T11
 8. T12
 9. T13
+10. T14
+11. T15

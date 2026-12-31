@@ -1,1 +1,0 @@
-/es-spec Resolving an unknown code raises NotFound, a new exception in links/errors.py, instead of KeyError.

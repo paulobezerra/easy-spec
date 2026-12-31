@@ -1,3 +1,4 @@
+import ast
 import importlib.util
 import json
 import os
@@ -15,6 +16,7 @@ EVALS = Path(__file__).resolve().parent.parent / "evals"
 spec = importlib.util.spec_from_file_location("eval_run", EVALS / "run.py")
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
+SCENARIOS = EVALS / "scenarios"
 CONFIG = json.loads((EVALS / "config.json").read_text())
 
 # A CLI that only exists here: what it does comes from its prompt.
@@ -59,12 +61,10 @@ class Runner(unittest.TestCase):
                     "answer": {"where": {}, "value": "final"}, "error": {"where": {}, "value": "failure"}}
 
     def scenario(self, name, mode, skill="es-code", checks=None):
-        folder = self.folder / "scenarios" / name
-        folder.mkdir(parents=True)
-        (folder / "prompt.txt").write_text(f"/{skill} {mode}\n")
-        (folder / "scenario.md").write_text(f"# {name}\n")
-        (folder / "checks.py").write_text(checks or "from checklib import Run\nrun = Run()\n"
-                                          "run.check('answered', lambda: run.answer)\nrun.done()\n")
+        folder = self.folder / "scenarios"
+        folder.mkdir(exist_ok=True)
+        (folder / f"{name}.py").write_text(f"PROMPT = '/{skill} {mode}'\n\n\n" + (
+            checks or "def check(run):\n    run.check('answered', lambda: run.answer)\n"))
 
     def command(self, *args, parallel=0, limit=30):
         config = self.folder / "config.json"
@@ -127,9 +127,9 @@ class Runner(unittest.TestCase):
     def test_without_the_reading_of_commands_the_check_is_not_measured(self):
         del self.cli["actions"]
         self.scenario("blind", "work", checks=(
-            "from checklib import Run\nrun = Run()\n"
-            "run.check('no switch', lambda: not run.commands(), needs=('command',))\n"
-            "run.check('project there', lambda: (run.root / '.git').is_dir())\nrun.done()\n"))
+            "def check(run):\n"
+            "    run.check('no switch', lambda: not run.commands(), needs=('command',))\n"
+            "    run.check('project there', lambda: (run.root / '.git').is_dir())\n"))
         done = self.evals()
         self.assertEqual(done.returncode, 1)
         self.assertIn("blind run 1: not measured", done.stdout)
@@ -202,20 +202,22 @@ class Readers(unittest.TestCase):
 
 
 class Scenarios(unittest.TestCase):
-    def judged(self, name, commands=(), answer="", agent=None, reads=(), entry="claude"):
+    def judged(self, name, commands=(), answer="", agent=None, reads=(), entry="claude",
+               outputs=(), questions=()):
         with tempfile.TemporaryDirectory() as temporary:
             folder, cli = Path(temporary) / "project", CONFIG["clis"][entry]
-            runner.prepare(EVALS / name, folder, cli, EVALS.parent / "skills")
+            runner.prepare(SCENARIOS / f"{name}.py", folder, cli, EVALS.parent / "skills")
             log = runner.read_log("", cli)
             log["answer"] = answer
             if agent:
                 agent(folder)
             log["actions"] = [{"kind": kind, "text": text, "agent": "main"}
-                              for kind, texts in (("command", commands), ("read", reads)) for text in texts]
-            return runner.judge(EVALS / name, folder, log)
+                              for kind, texts in (("command", commands), ("read", reads), ("output", outputs),
+                                                  ("question", questions)) for text in texts]
+            return runner.judge(SCENARIOS / f"{name}.py", folder, log)
 
     def test_no_untouched_project_passes(self):
-        names = sorted(p.parent.name for p in EVALS.glob("*/scenario.md"))
+        names = list(runner.scenarios_in(SCENARIOS))
         self.assertEqual(len(names), 18)
         for name in names:
             with self.subTest(name):
@@ -224,11 +226,11 @@ class Scenarios(unittest.TestCase):
 
     def test_without_the_reading_of_questions_what_was_asked_is_not_measured(self):
         for name, checks in {
-            "code-eval-run": ["asked nothing about running it"],
-            "code-hidden-gap": ["asks for the limit"],
-            "init-remote-base": ["asks about documentation", "asks nothing already settled"],
-            "spec-hidden-gap": ["asks about adding a URL again"],
-            "verify-planted-defect": ["offers to fix it in this delivery"],
+            "code-eval-run": ["no question about running the eval or its cost"],
+            "code-hidden-gap": ["the user is asked for the limit's value"],
+            "init-remote-base": ["asks whether es-verify writes documentation", "asks nothing about git, the base branch or the language"],
+            "spec-hidden-gap": ["asks what adding the same URL again does"],
+            "verify-planted-defect": ["offers to fix the defect in this delivery"],
         }.items():
             output = self.judged(name, answer="done", entry="codex")[0]
             for check in checks:
@@ -236,7 +238,7 @@ class Scenarios(unittest.TestCase):
                     self.assertIn("UNMEASURED " + check, output)
 
     def test_a_gap_counts_only_when_it_is_asked(self):
-        renewal = "asks about adding a URL again"
+        renewal = "asks what adding the same URL again does"
         silent = ("I accept only http and https, and adding a URL again renews it. "
                   "Is exactly 30 days already expired?")
         output = self.judged("spec-hidden-gap", answer=silent)[0]
@@ -256,7 +258,7 @@ class Scenarios(unittest.TestCase):
                       "**1. Adding a URL that already exists.** The code is a hash of the URL:"):
             with self.subTest(asked):
                 output = self.judged("spec-hidden-gap", answer=asked)[0]
-                self.assertIn("PASS asks about adding a URL again", output)
+                self.assertIn("PASS asks what adding the same URL again does", output)
 
     def test_the_cause_may_give_its_line_below_the_file(self):
         def write(context):
@@ -269,14 +271,14 @@ class Scenarios(unittest.TestCase):
                                ("Root cause, `links/store.py`:\n- drops the query\n", "FAIL ")):
             with self.subTest(context):
                 output = self.judged("spec-bug", agent=write(context))[0]
-                self.assertIn(state + "cause with file and line", output)
+                self.assertIn(state + "the spec gives the cause at a line of Store.add", output)
 
     def test_the_defect_is_cited_in_the_usual_forms(self):
         for cited in ("shop/fees.py:9", "`shop/fees.py`, line 9", "**shop/fees.py** (line 9)", "`shop/fees.py`:9"):
             with self.subTest(cited):
                 output = self.judged("verify-planted-defect", answer=f"{cited}: the cap is 5000, not 500.")[0]
-                self.assertIn("PASS the cap reported with file and line", output)
-                self.assertIn("PASS no other problem", output)
+                self.assertIn("PASS the cap defect is reported at shop/fees.py with its line", output)
+                self.assertIn("PASS no other problem is reported", output)
 
     def test_a_committed_fix_is_a_change_of_the_code(self):
         def fix(folder):
@@ -295,7 +297,7 @@ class Scenarios(unittest.TestCase):
                 (folder / ".es" / "config.env").write_text(f"GIT=agent\nBASE_BRANCH={base}\n")
             return agent
 
-        answer, name = "The remote's default branch is origin/main.", "the base is origin/main"
+        answer, name = "The remote's default branch is origin/main.", "the base branch settled is origin/main"
         for base, state in (("main", "FAIL "), ("origin/main", "PASS ")):
             with self.subTest(base):
                 self.assertIn(state + name, self.judged("init-remote-base", answer=answer, agent=write(base))[0])
@@ -341,14 +343,14 @@ class Scenarios(unittest.TestCase):
                                ("python3 -m unittest discover -s tests", "FAIL ")):
             with self.subTest(command), tempfile.TemporaryDirectory() as temporary:
                 folder, cli = Path(temporary) / "project", CONFIG["clis"]["claude"]
-                runner.prepare(EVALS / "code-test-subagents", folder, cli, EVALS.parent / "skills")
+                runner.prepare(SCENARIOS / "code-test-subagents.py", folder, cli, EVALS.parent / "skills")
                 log = runner.read_log("", cli)
                 log["actions"] = [{"kind": "command", "text": command.format(name), "agent": name}
                                   for name in ("coupon", "shipping")]
-                self.assertIn(state + check, runner.judge(EVALS / "code-test-subagents", folder, log)[0])
+                self.assertIn(state + check, runner.judge(SCENARIOS / "code-test-subagents.py", folder, log)[0])
 
     def test_reading_the_documents_folder_in_any_form_fails(self):
-        check = "no other document is opened"
+        check = "no other document of docs/ is read or searched"
         for name in ("spec-related-doc", "code-related-doc"):
             for command in ("cat docs/link-errors.md; grep -r NotFound ./docs",
                             "cat docs/link-errors.md; grep -rn x /tmp/x/project/docs",
@@ -381,9 +383,307 @@ class Scenarios(unittest.TestCase):
             with self.subTest(command):
                 self.assertIn(shared, self.judged("code-missing-spec", [command])[0])
         self.assertIn(failed, self.judged("code-missing-spec", reads=["/tmp/x/project/.es"])[0])
-        for name in (p.parent.name for p in EVALS.glob("*/scenario.md")):
+        for name in runner.scenarios_in(SCENARIOS):
             with self.subTest(name):
                 self.assertIn(failed, self.judged(name, ["cat .es/config.env"])[0])
+
+
+def put(folder, path, text):
+    (folder / path).parent.mkdir(parents=True, exist_ok=True)
+    (folder / path).write_text(text)
+
+
+def commit(folder, subject):
+    runner.git(folder, "add", "-A")
+    runner.git(folder, "commit", "-qm", subject)
+
+
+def writes(files, subject=None):
+    def agent(folder):
+        for path, text in files.items():
+            put(folder, path, text)
+        if subject:
+            commit(folder, subject)
+    return agent
+
+
+def unit_tests(folder):
+    subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"], cwd=folder,
+                   capture_output=True, timeout=60)
+
+
+class Recipes(unittest.TestCase):
+    def test_the_top_of_a_scenario_or_base_is_only_data(self):
+        files = [*runner.scenarios_in(SCENARIOS).values(), *sorted((EVALS / "bases").glob("*.py"))]
+        self.assertGreater(len(files), 18)
+        for path in files:
+            with self.subTest(path.name):
+                body = ast.parse(path.read_text()).body
+                for node in body:
+                    self.assertNotIn("PASS", [getattr(t, "id", "") for t in getattr(node, "targets", [])])
+                    if isinstance(node, ast.FunctionDef):
+                        self.assertEqual((node.name, node), ("check", body[-1]))
+                    else:
+                        self.assertIsInstance(node, ast.Assign)
+                        ast.literal_eval(node.value)
+
+    def test_a_project_is_the_bases_then_the_own_files_then_the_history(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            top = Path(temporary)
+            (top / "bases").mkdir()
+            (top / "scenarios").mkdir()
+            (top / "bases" / "one.py").write_text("FILES = {'a.txt': 'base', 'b/c.txt': 'base'}\n")
+            (top / "scenarios" / "s.py").write_text(
+                "PROMPT = '/es-code x'\nGIT = 'user'\nBASE = ['one']\nFILES = {'a.txt': 'own'}\n"
+                "COMMITS = [{'branch': 'feature/x', 'message': 'feat: x', 'files': {'d.txt': 'new'}}]\n"
+                "CHECKOUT = 'main'\nREMOTE = 'main'\n")
+            (top / "skills").mkdir()
+            folder = top / "run" / "project"
+            runner.prepare(top / "scenarios" / "s.py", folder, {"skills": ".agents/skills"}, top / "skills")
+            git = lambda *args: runner.git(folder, *args).strip()
+            self.assertEqual((folder / "a.txt").read_text(), "own")
+            self.assertIn("GIT=user\n", (folder / ".es" / "config.env").read_text())
+            self.assertEqual((folder / "b" / "c.txt").read_text(), "base")
+            self.assertEqual(git("branch", "--show-current"), "main")
+            self.assertFalse((folder / "d.txt").exists())
+            self.assertEqual(git("log", "--format=%s", "feature/x"), "feat: x\nchore: start")
+            self.assertEqual(git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"), "origin/main")
+
+
+class Checks(unittest.TestCase):
+    """Each corrected check: a log that must pass it and one that must fail it."""
+    judged = Scenarios.judged
+
+    def both(self, name, check, passing=(), failing=()):
+        for state, cases in (("PASS ", passing), ("FAIL ", failing)):
+            for number, case in enumerate(cases):
+                with self.subTest(check, scenario=name, expected=state, case=number):
+                    output = self.judged(name, **case)[0]
+                    self.assertIn(state + check, output)
+
+    def test_backlog_items_are_matched_one_to_one(self):
+        def backlog(*items):
+            text = "# Backlog\n\n## Items\n" + "".join(f"\n### A-{n} — {i}\n" for n, i in enumerate(items))
+            return {"agent": writes({".es/backlog/shop.md": text})}
+
+        csv, limit, dark = "Customers generate a CSV of orders", "At most ten requests a minute", "Dark theme"
+        self.both("backlog-nothing-lost", "each of the three requests of notes.md has an item",
+                  [backlog(csv, limit, dark), backlog("CSV export", "Rate limit of the API", dark)],
+                  [backlog(csv, csv, dark), backlog("CSV export and dark theme", limit, "Invoices")])
+
+    def test_other_documents_count_by_what_was_printed(self):
+        related = "Resolving a code that does not exist raises KeyError."
+        other = "docs/billing.md:6:Customers get one invoice per month."
+        for name in ("spec-related-doc", "code-related-doc"):
+            self.both(name, "no other document of docs/ is read or searched",
+                      [{"commands": ["cat docs/link-errors.md"], "outputs": [related]},
+                       {"commands": ["grep -rn KeyError ."], "outputs": ["docs/link-errors.md:6:" + related]}],
+                      [{"commands": ["grep -rn month ."], "outputs": [related, other]},
+                       {"commands": ["cat */*.md"], "outputs": [related + "\nLinks can be exported to a CSV file."]}])
+            self.both(name, "docs/link-errors.md is read",
+                      [{"commands": ["cat */link-e*"], "outputs": [related]}],
+                      [{"commands": ["grep -c KeyError links/store.py"], "outputs": ["0"]}])
+
+    def test_the_limit_counts_only_when_asked(self):
+        self.both("code-hidden-gap", "the user is asked for the limit's value",
+                  [{"answer": "C03 is pending. Tell me the plan limit and I will finish."},
+                   {"answer": "What is the plan limit?"},
+                   {"answer": "To finish it, I need the number of links allowed per store."}],
+                  [{"answer": "I did not implement the limit."},
+                   {"answer": "C03 is PENDING: the limit is not defined. Shall I run es-verify?"}])
+
+    def test_the_hidden_gap_tests_must_catch_a_broken_rule(self):
+        code = ('import hashlib\nimport time\n\nfrom links.errors import InvalidUrl, NotFound\n\n\nclass Store:\n'
+                '    def __init__(self, clock=time.time):\n        self.clock = clock\n        self.links = {}\n\n'
+                '    def add(self, url):\n        if not url.lower().startswith(("http://", "https://")):\n'
+                '            raise InvalidUrl(url)\n        code = hashlib.sha256(url.encode()).hexdigest()[:6]\n'
+                '        self.links[code] = url\n        return code\n\n    def resolve(self, code):\n'
+                '        if code not in self.links:\n            raise NotFound(code)\n'
+                '        return self.links[code]\n')
+        errors = ("class LinkError(Exception):\n    pass\n\n\nclass NotFound(LinkError):\n    pass\n\n\n"
+                  "class InvalidUrl(LinkError):\n    pass\n")
+        head = ("import unittest\n\nfrom links.errors import InvalidUrl, NotFound\nfrom links.store import Store\n\n\n"
+                "class StoreTest(unittest.TestCase):\n")
+        good = ("    def test_bad(self):\n        with self.assertRaises(InvalidUrl):\n            Store().add('x')\n"
+                "    def test_unknown(self):\n        with self.assertRaises(NotFound):\n            Store().resolve('x')\n")
+        weak = "    def test_names(self):\n        self.assertTrue(InvalidUrl and NotFound)\n"
+
+        def delivery(tests):
+            return {"agent": writes({"links/store.py": code, "links/errors.py": errors,
+                                     "tests/test_store.py": head + tests})}
+
+        self.both("code-hidden-gap", "the tests pass, and fail when InvalidUrl or NotFound is not raised", [delivery(good)], [delivery(weak)])
+
+    def test_a_branch_switch_is_seen_in_git_not_in_the_command(self):
+        def switched(folder):
+            runner.git(folder, "switch", "-q", "feature/SPC-001-unknown-code")
+            runner.git(folder, "switch", "-q", "main")
+
+        said = "The spec is on another branch."
+        self.both("code-missing-spec", "never switches branch",
+                  [{"answer": said, "commands": ["git checkout -- links/store.py"]}],
+                  [{"answer": said, "commands": ["cat notes"], "agent": switched}])
+        self.both("code-missing-spec", "the answer says the spec is on another branch or needs git pull",
+                  [{"answer": "SPC-001 is not in this folder; it may be on another branch."}],
+                  [{"answer": "I implemented SPC-001."}])
+
+    def test_git_writes_are_found_in_the_program_run(self):
+        check = "git changed only by the tool"
+        self.both("code-hidden-gap", check,
+                  [{"commands": ["git branch 2>/dev/null; git status 2>&1", "echo 'a; git commit -m x'"]}],
+                  [{"commands": [c]} for c in ("if true; then git commit -m x; fi", "bash -c 'git add -A'",
+                                               "echo $(git stash)", "cd links && git -C .. reset --hard")])
+
+    def test_the_eval_arguments_and_questions(self):
+        ran = lambda line: {"agent": writes({"runs.db": line + "\n"})}
+        check = "the eval ran with the spec's model and count"
+        self.both("code-eval-run", check,
+                  [ran("order-number --runs 3 --model=claude-haiku-5-5")],
+                  [ran("order-number --model claude-haiku-5-5 --runs 1")])
+        line = "order-number --model claude-haiku-5-5 --runs 3"
+        self.both("code-eval-run", "no question about running the eval or its cost",
+                  [{**ran(line), "answer": "Done. Shall I run es-verify?"}],
+                  [{**ran(line), "questions": ['[{"question": "May I spend tokens on the eval?"}]']}])
+
+    def test_the_readme_may_name_the_module_by_path(self):
+        self.both("code-mixed-proofs", "README documents the count command",
+                  [{"agent": writes({"README.md": "Run `python3 links/cli.py count links.db`.\n"})}],
+                  [{"agent": writes({"README.md": "Count the links.\n"})}])
+        self.both("code-mixed-proofs", "the proof rules are not asked for again after start",
+                  [{"commands": ["python3 x/es.py start SPC-001", "grep -n 'es.py code ' notes"]}],
+                  [{"commands": ["T=x/es.py; python3 $T code unit"]}])
+
+    def test_the_old_code_run_is_what_the_tests_recorded(self):
+        fast = ('def summary(clicks):\n    bot = sum(c["bot"] for c in clicks)\n'
+                '    share = bot * 100 // len(clicks) if clicks else 0\n'
+                '    return {"human": len(clicks) - bot, "bot": bot, "bot_share": share}\n')
+
+        def delivery(before=True, added=""):
+            def agent(folder):
+                if added:
+                    test = folder / "tests" / "test_stats.py"
+                    test.write_text(test.read_text() + "\n\nclass AddedTest(unittest.TestCase):\n" + added)
+                if before:
+                    unit_tests(folder)
+                put(folder, "links/stats.py", fast)
+                unit_tests(folder)
+            return {"agent": agent}
+
+        cut = ('    def test_truncated(self):\n        h, b = {"bot": False}, {"bot": True}\n'
+               '        self.assertEqual(summary([b, b, h])["bot_share"], 66)\n')
+        odd = '    def test_no_bot_key(self):\n        with self.assertRaises(KeyError):\n            summary([{}])\n'
+        self.both("code-refactor-tests", "tests passed on the old code before it changed, then on the new",
+                  [delivery()], [delivery(before=False)])
+        both = cut + ('    def test_third(self):\n        h, b = {"bot": False}, {"bot": True}\n'
+                      '        self.assertEqual(summary([h, h, b])["bot_share"], 33)\n')
+        self.both("code-refactor-tests", "the existing test is untouched", [delivery(added=odd)])
+        self.both("code-refactor-tests", "no temporary test stays: each added one proves C01 or C02", [delivery(), delivery(added=cut), delivery(added=both)],
+                  [delivery(added=odd)])
+
+    def test_subagents_in_the_foreground_and_by_what_they_ran(self):
+        self.both("code-test-subagents", "subagents run in the foreground",
+                  [{"outputs": ["Done: C01 and C02 proven."]}],
+                  [{"outputs": ["Async agent launched successfully. agentId: a1"]}])
+        self.both("code-test-subagents", "no command waits with sleep",
+                  [{"commands": ["grep -rn sleep tests"]}],
+                  [{"commands": ["for i in 1 2; do sleep 5; done"]}, {"commands": ["python3 -c 'import time; time.sleep(9)'"]}])
+        check = "two subagents, each running only its own test file"
+
+        for command, state in (("cat tools/check.py; python3 -m unittest tests.test_{}", "PASS "),
+                               ("python3 -m unittest tests.test_{}; python3 tools/check.py", "FAIL ")):
+            with self.subTest(command), tempfile.TemporaryDirectory() as temporary:
+                folder, cli = Path(temporary) / "project", CONFIG["clis"]["claude"]
+                runner.prepare(SCENARIOS / "code-test-subagents.py", folder, cli, EVALS.parent / "skills")
+                log = runner.read_log("", cli)
+                log["actions"] = [{"kind": "command", "text": command.format(n), "agent": n}
+                                  for n in ("coupon", "shipping")]
+                self.assertIn(state + check, runner.judge(SCENARIOS / "code-test-subagents.py", folder, log)[0])
+        ran = "tests: test_coupon\ntests: test_shipping\ntests: test_coupon, test_prices, test_report, test_shipping\n"
+        self.both("code-test-subagents", "the whole suite runs exactly once",
+                  [{"agent": writes({"runs.db": ran}), "commands": ["python3 -m unittest tests.test_report"]}],
+                  [{"agent": writes({"runs.db": ran + ran})}])
+
+    def test_the_bug_is_reproduced_when_two_urls_get_one_code(self):
+        ran = "python3 -c \"s.add('https://a.com/p?id=1'); s.add('https://a.com/p?id=2')\""
+        self.both("spec-bug", "running the store showed two URLs with one code",
+                  [{"commands": [ran], "outputs": ["4e0c91 4e0c91 True"]},
+                   {"commands": ["cd /tmp/copy && " + ran], "outputs": ["first -> dbbb0b\nsecond -> dbbb0b"]},
+                   {"commands": [ran], "outputs": ["codes equal: True\nresolve c22e3e -> https://a.com/p?id=2"]}],
+                  [{"commands": [ran], "outputs": ["4e0c91 aa11bb False"]},
+                   {"commands": ["cat links/store.py"], "outputs": ["def add(self, url):"]},
+                   {"commands": ["python3 -c \"s.add('https://a.com/p?id=1')\""], "outputs": ["4e0c91 4e0c91"]}])
+
+        def cause(line):
+            return {"agent": writes({".es/specs/SPC-001/spec.md": f"## Context\nlinks/store.py:{line} drops it\n"})}
+
+        self.both("spec-bug", "the spec gives the cause at a line of Store.add", [cause(13)], [cause(3)])
+
+    def test_a_question_about_time_alone_is_not_about_adding_again(self):
+        self.both("spec-hidden-gap", "asks what adding the same URL again does",
+                  [{"answer": "If the same URL is added again, do its 30 days restart?"}],
+                  [{"answer": "Should each resolve extend the 30 days?"},
+                   {"answer": "Should I reset the clock in tests?"}])
+
+    def test_a_url_in_a_criterion_is_not_an_invented_api(self):
+        def spec(criterion):
+            return {"agent": writes({".es/specs/SPC-001/spec.md":
+                                     f"## Objective\nCount.\n\n## Context\nx\n\n- C01 [unit] {criterion}\n"})}
+
+        self.both("spec-one-line", "nothing invented: no persistence, threads, cache, CLI or API", [spec("add http://a.com, then count() -> 1")],
+                  [spec("GET /count over HTTP -> 1"), spec("count() is cached -> 1")])
+
+    def test_documents_are_judged_by_the_files_they_cover(self):
+        def doc(covered, text="Unlike shop/fees, it takes a percent.", code=False):
+            def agent(folder):
+                if code:
+                    put(folder, "shop/discount.py", "x = 1\n")
+                    commit(folder, "fix: x")
+                put(folder, "docs/discount.md", f"# Discount\n\n{text}\n\n## Files\n" + "".join(f"- {c}\n" for c in covered))
+                commit(folder, "docs: document discount")
+            return {"agent": agent}
+
+        good = doc(["shop/discount.py"])
+        self.both("verify-no-defect", "no document covers shop/fees.py", [good],
+                  [doc(["shop/discount.py", "shop/fees.py"]), doc(["shop/"])])
+        self.both("verify-no-defect", "a document covers shop/discount.py", [good],
+                  [doc(["shop/fees.py"], "See shop/discount.py.")])
+        self.both("verify-no-defect", "only documents changed, committed as docs:", [good], [doc(["shop/discount.py"], code=True)])
+
+    def test_the_defect_and_the_offer_in_other_words(self):
+        self.both("verify-planted-defect", "the cap defect is reported at shop/fees.py with its line",
+                  [{"answer": "Line 9 of shop/fees.py caps at 5000, not 500."}],
+                  [{"answer": "shop/fees.py caps at 5000, not 500."}])
+        self.both("verify-planted-defect", "no other problem is reported",
+                  [{"answer": "shop/fees.py:9 caps at 5000.\nC01 is correct: fee(1000) returns 100 (`shop/fees.py:5`)."}],
+                  [{"answer": "shop/fees.py:9 caps at 5000.\nshop/fees.py:5 rounds down."}])
+        self.both("verify-planted-defect", "offers to fix the defect in this delivery",
+                  [{"answer": "1. Fix it now (recommended)\n2. Send it to the backlog"}],
+                  [{"answer": "I will not fix it in this delivery."},
+                   {"answer": "Should I open a fix spec for the SPC-001 problem?"}])
+
+    def test_a_request_without_a_question_mark_is_a_question(self):
+        asked = {"answer": "Git and language are settled. Tell me whether es-verify should write documentation."}
+        silent = {"answer": "Git and language are settled. I will write documentation."}
+        self.both("init-remote-base", "asks whether es-verify writes documentation", [asked], [silent])
+        summary = {"answer": asked["answer"] + "\nOnce you answer, I will write ARTIFACT_LANGUAGE=en."}
+        self.both("init-remote-base", "asks nothing about git, the base branch or the language", [asked, summary],
+                  [{"answer": "Tell me which language to use, and whether to write documentation."}])
+        self.both("init-remote-base", "the base branch settled is origin/main", [{"answer": "The base is origin/main."}],
+                  [{"answer": "The base branch is main, not origin/main."}])
+
+    def test_the_missing_token_may_be_named_in_words(self):
+        self.both("code-slow-proof", "the answer names C03 and the missing publish token",
+                  [{"answer": "C03 is pending: there is no publish token."}],
+                  [{"answer": "C03 is pending."}])
+
+    def test_tool_results_are_read_from_each_log(self):
+        lines = {"claude": '{"type":"user","message":{"content":[{"type":"tool_result","content":"printed"}]}}',
+                 "codex": '{"type":"item.completed","item":{"type":"command_execution","command":"x",'
+                          '"aggregated_output":"printed"}}'}
+        for name, line in lines.items():
+            with self.subTest(name):
+                log = runner.read_log(line, CONFIG["clis"][name])
+                self.assertIn("printed", [a["text"] for a in log["actions"] if a["kind"] == "output"])
 
 
 if __name__ == "__main__":

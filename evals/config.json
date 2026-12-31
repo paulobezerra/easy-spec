@@ -20,6 +20,7 @@
     {"kind": "read", "each": "message.content", "where": {"type": "tool_use", "name": "Grep"}, "value": "input.path"},
     {"kind": "write", "each": "message.content", "where": {"type": "tool_use", "name": "Write"}, "value": "input.file_path"},
     {"kind": "write", "each": "message.content", "where": {"type": "tool_use", "name": "Edit"}, "value": "input.file_path"},
+    {"kind": "output", "each": "message.content", "where": {"type": "tool_result"}, "value": "content"},
     {"kind": "question", "each": "message.content", "where": {"type": "tool_use", "name": "AskUserQuestion"}, "value": "input.questions"}
    ],
    "answer": {"where": {"type": "result"}, "value": "result"},
@@ -32,7 +33,8 @@
    "skills": ".agents/skills",
    "mark": "$",
    "actions": [
-    {"kind": "command", "where": {"type": "item.completed", "item.type": "command_execution"}, "value": "item.command"}
+    {"kind": "command", "where": {"type": "item.completed", "item.type": "command_execution"}, "value": "item.command"},
+    {"kind": "output", "where": {"type": "item.completed", "item.type": "command_execution"}, "value": "item.aggregated_output"}
    ],
    "answer": {"where": {"type": "item.completed", "item.type": "agent_message"}, "value": "item.text"},
    "error": {"where": {"type": "turn.failed"}, "value": "error.message"},

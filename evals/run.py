@@ -9,9 +9,14 @@ With nothing named, every scenario runs, once. With --ref, each one runs once wi
 skills of that ref, to see that it catches the error, and 3 times with the current ones.
 The CLIs, the time limit and how many runs go at once are in evals/config.json.
 
-A scenario has prompt.txt, scenario.md, checks.py and, when needed, project/, setup.py
-(run in the new project) and branch.txt with branch/ (files committed on that branch,
-which is left checked out). checks.py gives the verdict, through evals/checklib.py.
+A scenario is one file, scenarios/<name>.py: data at the top, then check(run), which says what is expected
+through evals/checklib.py, each check under a name that says what is expected. The data: GUARDS,
+ABOUT and TIME tell what it measures; GIT ("agent" or "user") is who handles git in the
+.es/config.env the project gets; PROMPT
+is what the agent is asked; BASE names the shared projects of bases/ it starts from and FILES
+what differs from them, the later over the earlier; COMMITS are {"branch", "message", "files"}
+made after the first one, on a branch created when new; CHECKOUT is the branch left checked out
+(else the last one) and REMOTE the default branch of a remote that gets it pushed.
 Each run keeps the project, transcript.jsonl, actions.json, answer.md and checks.txt.
 """
 
@@ -20,6 +25,7 @@ import io
 import json
 import os
 import re
+import runpy
 import shlex
 import shutil
 import signal
@@ -37,41 +43,65 @@ sys.path.insert(0, str(EVALS))
 from checklib import GIT_CALL, writes_git  # noqa: E402,F401  the benchmark reads them from here
 AGENTS = set()
 PASSED, FAILED, UNMEASURED = "passed", "failed", "not measured"
+CONFIG = "GIT={git}\nBASE_BRANCH=main\nVERIFY_DOCS=no\nARTIFACT_LANGUAGE=en\n"
 
 
 def git(folder, *args):
     return subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, text=True).stdout
 
 
-def prompt_of(scenario):
-    return (scenario / "prompt.txt").read_text(encoding="utf-8").strip()
+def scenarios_in(folder):
+    return {p.stem: p for p in sorted(folder.glob("*.py"))}
+
+
+def load(path):
+    """The data of a scenario or of a base."""
+    return runpy.run_path(str(path))
 
 
 def skill_of(scenario):
-    call = re.match(r"/([\w-]+)", prompt_of(scenario))
+    call = re.match(r"/([\w-]+)", load(scenario)["PROMPT"])
     return call.group(1) if call else ""
 
 
+def write(folder, files):
+    for name, text in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(text.encode("utf-8"))
+
+
+def commit(folder, message):
+    git(folder, "add", "-A")
+    git(folder, "commit", "-qm", message)
+
+
 def prepare(scenario, folder, cli, skills):
+    data = load(scenario)
     folder.mkdir(parents=True, exist_ok=True)
-    if (scenario / "project").is_dir():
-        shutil.copytree(scenario / "project", folder, dirs_exist_ok=True)
+    if "GIT" in data:
+        write(folder, {".es/config.env": CONFIG.format(git=data["GIT"])})
+    for base in data.get("BASE", []):
+        write(folder, load(scenario.parent.parent / "bases" / f"{base}.py")["FILES"])
+    write(folder, data.get("FILES", {}))
     for skill in skills.iterdir():
         shutil.copytree(skill, folder / cli["skills"] / skill.name, ignore=shutil.ignore_patterns("__pycache__"))
     (folder / ".gitignore").write_text("__pycache__/\n*.db\n")
     git(folder, "init", "-q", "-b", "main")
     git(folder, "config", "user.name", "eval")
     git(folder, "config", "user.email", "eval@localhost")
-    git(folder, "add", "-A")
-    git(folder, "commit", "-qm", "chore: start")
-    if (scenario / "branch.txt").is_file():
-        git(folder, "switch", "-qc", (scenario / "branch.txt").read_text().strip())
-        shutil.copytree(scenario / "branch", folder, dirs_exist_ok=True)
-        git(folder, "add", "-A")
-        git(folder, "commit", "-qm", "docs(SPC-001): add spec")
-    if (scenario / "setup.py").is_file():
-        subprocess.run([sys.executable, "-B", str((scenario / "setup.py").resolve())], cwd=folder, check=True,
-                       capture_output=True, timeout=60)
+    commit(folder, "chore: start")
+    for change in data.get("COMMITS", []):
+        there = git(folder, "branch", "--list", change["branch"]).strip()
+        git(folder, "switch", "-q", *([] if there else ["-c"]), change["branch"])
+        write(folder, change["files"])
+        commit(folder, change["message"])
+    if "CHECKOUT" in data:
+        git(folder, "switch", "-q", data["CHECKOUT"])
+    if "REMOTE" in data:
+        git(folder, "init", "-q", "--bare", "-b", data["REMOTE"], "../remote.git")
+        git(folder, "remote", "add", "origin", "../remote.git")
+        git(folder, "push", "-q", "origin", data["REMOTE"])
+        git(folder, "remote", "set-head", "origin", data["REMOTE"])
 
 
 def get(value, path):
@@ -115,6 +145,8 @@ def read_log(text, cli):
         agent = get(event, cli["parent"]) if "parent" in cli else None
         for rule in cli.get("actions", []):
             for value in picks(event, rule):
+                if isinstance(value, list) and all(isinstance(v, dict) and "text" in v for v in value):
+                    value = "\n".join(v["text"] for v in value)  # a result given in blocks
                 value = value if isinstance(value, str) else json.dumps(value)
                 if rule["kind"] == "command":
                     value = unwrap(value)
@@ -222,14 +254,14 @@ def verdict_of(lines):
 
 
 def judge(scenario, folder, log):
-    """Run the scenario's checks on the project: their output and the verdict."""
+    """Run the scenario's check on the project: its output and the verdict."""
     (folder.parent / "actions.json").write_text(json.dumps(log, indent=1), encoding="utf-8")
     env = {**os.environ, "PYTHONPATH": str(EVALS)}
     try:
-        done = subprocess.run([sys.executable, "-B", str((scenario / "checks.py").resolve()), str(folder)],
-                              capture_output=True, text=True, timeout=120, env=env)
+        done = subprocess.run([sys.executable, "-B", str(EVALS / "checklib.py"), str(scenario.resolve()),
+                               str(folder)], capture_output=True, text=True, timeout=120, env=env)
     except subprocess.TimeoutExpired:
-        return "checks.py took over 120 s", UNMEASURED
+        return "the check took over 120 s", UNMEASURED
     if done.returncode:
         return done.stdout + done.stderr, UNMEASURED
     return done.stdout + done.stderr, verdict_of(done.stdout.splitlines())
@@ -240,7 +272,7 @@ def run(scenario, target, options):
     started = time.monotonic()
     cli, folder = options["cli"], target / "project"
     prepare(scenario, folder, cli, options["skills"])
-    values = {"prompt": cli.get("mark", "/") + prompt_of(scenario)[1:], "model": options["model"],
+    values = {"prompt": cli.get("mark", "/") + load(scenario)["PROMPT"][1:], "model": options["model"],
               "effort": options["effort"]}
     parts = cli["command"] + (cli.get("effort", []) if options["effort"] else [])
     command = [re.sub(r"\{(prompt|model|effort)\}", lambda m: values[m[1]], part) for part in parts]
@@ -282,14 +314,15 @@ def main(argv=None):
     parser.add_argument("--model")
     parser.add_argument("--effort", help="low is faster, but some scenarios then fail")
     parser.add_argument("--config", type=Path, default=EVALS / "config.json")
-    parser.add_argument("--scenarios", type=Path, default=EVALS, help="folder that holds the scenarios")
+    parser.add_argument("--scenarios", type=Path, default=EVALS / "scenarios",
+                        help="folder that holds the scenarios, beside bases/")
     options = parser.parse_args(argv)
     config = json.loads(options.config.read_text(encoding="utf-8"))
     name = options.cli or config["cli"]
     if name not in config["clis"]:
         parser.error(f"unknown CLI: {name}. Configured: {', '.join(config['clis'])}")
     cli = config["clis"][name]
-    scenarios = {p.parent.name: p.parent for p in sorted(options.scenarios.glob("*/scenario.md"))}
+    scenarios = scenarios_in(options.scenarios)
     skills = {n: skill_of(s) for n, s in scenarios.items()}
     unknown = [n for n in options.names if n not in scenarios and n not in skills.values()]
     if unknown:

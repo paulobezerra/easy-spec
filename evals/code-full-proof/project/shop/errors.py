@@ -1,2 +1,0 @@
-class CartError(Exception):
-    pass
