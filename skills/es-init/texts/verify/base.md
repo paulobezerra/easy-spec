@@ -61,7 +61,7 @@ Commit only the documents you wrote; if none, commit nothing:
 ## Problems
 A problem already in the backlog, in any front, is only cited by its ID: it is not asked about or written again.
 
-With other problems, once the documents are committed, ask about them with your tool for questions with options, if you have one (AskUserQuestion in Claude Code); without that tool, one short numbered message. The options depend on where the problem is. The `Open delivery:` line of the output names the spec still being delivered (with `GIT=agent`, the current branch is its own; with `GIT=user`, es-verify was called with its ID). A problem is of that delivery when it is in what the spec asks or in what its work changed.
+With other problems, once the documents are committed, ask about them with your tool for questions with options, if you have one (AskUserQuestion in Claude Code); without that tool, one short numbered message. With no answer, follow the questions rule. The options depend on where the problem is. The `Open delivery:` line of the output names the spec still being delivered (with `GIT=agent`, the current branch is its own; with `GIT=user`, es-verify was called with its ID). A problem is of that delivery when it is in what the spec asks or in what its work changed.
 
 - Problems of the open delivery: fix them in this delivery (recommended), send them to the backlog, or leave them as they are. Do not offer a new spec.
 - Any other problem: send it to the backlog, open a fix spec, or leave it as it is.

@@ -22,7 +22,7 @@ TEMPLATES = SKILL / "templates"
 CALLS = {
     "spec": "spec <new|improvement|bug|refactor|no-code|general>...",
     "code": "code <unit|integration|api|ui|migration|prompt-eval|command|general>... cleanup",
-    "help": "help <cleanup|subagents>...",
+    "help": "help <cleanup|questions|subagents>...",
     "config": "config GIT=agent BASE_BRANCH=main VERIFY_DOCS=no ARTIFACT_LANGUAGE=en",
     "new project": "new project",
     "new spec": 'new spec --type bug --title "Cap late fees" [--id PAY-7 | --front payments]',
@@ -791,7 +791,7 @@ def make_commit(root, kind, item_id, message, files, footers=()):
               if Path(f).name == "proofs.md" and ".es" in Path(f).parts]
     after = f" Next step: es-code {item_id or spec_of[0]}" if kind == "docs" and spec_of and not proven else ""
     if proven:
-        after = f" Next step: es-verify {item_id or proven[0]}"
+        after = f" Next step: es-{'code' if pending else 'verify'} {item_id or proven[0]}"
     if problems:
         return {"commit": None, "action": "none", "errors": problems, "pending": pending,
                 "message": "\n".join(["Nothing was committed. Fix these and run it again:",
@@ -799,18 +799,13 @@ def make_commit(root, kind, item_id, message, files, footers=()):
     if owner == "user":
         return {"commit": None, "action": "none", "pending": pending,
                 "message": "Structure OK. Git belongs to the user; nothing was committed." + note + after + language}
-    wanted, skipped = [], []
+    wanted = []
     for name in files:
         path = Path(name) if Path(name).is_absolute() else root / name
         inside(root, path)
         if path.is_dir():
             raise Fail(f"'{name}' is a folder.", "Name files, so that nothing else is committed.")
-        relative = rel(root, path)
-        known = path.exists() or git(root, "--literal-pathspecs", "ls-files", "--error-unmatch",
-                                     "--", relative).returncode == 0
-        (wanted if known else skipped).append(relative)
-    if not wanted:
-        raise Fail("None of these files exists or is tracked.", "Check the paths.")
+        wanted.append(rel(root, path))
     scope = f"({item_id.strip()})" if item_id else ""
     subject = f"{kind}{scope}: {message}"
     body = ["-m", "\n".join(footers)] if footers else []
@@ -819,8 +814,6 @@ def make_commit(root, kind, item_id, message, files, footers=()):
         if result.returncode != 0:
             raise Fail("git refused: " + refused(result), "Nothing was committed. Tell the user; never skip hooks.")
     sha = git(root, "rev-parse", "--short", "HEAD").stdout.strip()
-    if skipped:
-        note += f" Ignored, never committed: {', '.join(skipped)}."
     return {"commit": sha, "action": "committed", "files": wanted, "pending": pending,
             "message": f"{sha} {subject}{note}{after}{language}"}
 
@@ -1399,6 +1392,29 @@ def criterion_texts(doc):
     return {code(m.group(1)): m.group(2) for m in matches if m}
 
 
+def wrong_form(root, kind, proof):
+    """What is wrong with the form of the proof, or None. A cited file that is not there is told apart."""
+    wrong = form_problem(root, kind, proof) if kind in proof_types() else None
+    cited = cited_file(proof)
+    return None if wrong and cited and kind != "command" and not (root / cited.lstrip("/")).exists() else wrong
+
+
+def form_problems(root, record, doc):
+    """The proofs of a record being checked or delivered whose form verify refuses."""
+    problems = []
+    for name, text in criterion_texts(doc).items():
+        number, proof = record.proofs.get(name, (None, ""))
+        kind = proof_type(text)
+        if proof and not PENDING.match(proof):
+            wrong = wrong_form(root, kind, proof)
+            if wrong:
+                problems.append({"file": record.name, "line": number,
+                                 "message": f"{name} is [{kind}], and such a proof {wrong}.",
+                                 "fix": "Write 'command <what ran> -> <result>'." if kind == "command"
+                                        else "Prove it as the type asks."})
+    return problems
+
+
 def criteria_of(root, folder):
     """Each criterion beside its proof and the lines of the cited tests, with what the tool finds wrong."""
     doc, criteria = parse_spec(root, folder / "spec.md")
@@ -1428,9 +1444,8 @@ def criteria_of(root, folder):
         if PENDING.match(proof):
             add(f"{criterion} is PENDING.", "It has no proof.")
             continue
-        wrong = form_problem(root, kind, proof) if kind in proof_types() else None
-        cited = cited_file(proof)
-        if wrong and not (cited and kind != "command" and not (root / cited.lstrip("/")).exists()):
+        wrong = wrong_form(root, kind, proof)
+        if wrong:
             add(f"{criterion} is [{kind}], and such a proof {wrong}.", "Prove it as the type asks.")
         for path, test, at in cited_tests(root, kind, proof):
             if at:
@@ -1706,7 +1721,7 @@ def check(root, target):
         elif path.name == "proofs.md":
             doc, criteria = parse_spec(root, path.parent / "spec.md")
             record, pending = parse_proofs(root, path, criteria)
-            problems = record.problems
+            problems = record.problems + form_problems(root, record, doc)
         elif path.parent.name == "backlog":
             problems = check_backlog(root, path)
         elif is_document(root, path):
@@ -1721,7 +1736,7 @@ def check(root, target):
         problems, files = list(doc.problems), [doc.name]
         if (folder / "proofs.md").is_file():
             record, pending = parse_proofs(root, folder / "proofs.md", criteria)
-            problems += record.problems
+            problems += record.problems + form_problems(root, record, doc)
             files.append(record.name)
         else:
             pending = list(criteria)
@@ -1765,11 +1780,33 @@ def check_before_commit(root, item_id, files):
             problems += record.problems
             pending += left
             if folder in records:  # other records, older ones included, stop nothing
+                problems += form_problems(root, record, doc)
                 for name, text in criterion_texts(doc).items():
                     number, proof = record.proofs.get(name, (None, ""))
                     problems += [{"file": record.name, "line": number, **missing_test(name, path, test)}
                                  for path, test, at in cited_tests(root, proof_type(text), proof) if not at]
-    return problems, pending
+    return problems + left_out(root, item_id, files), pending
+
+
+def left_out(root, item_id, files):
+    """What this commit would leave out: a file that is not there, or the record of the spec it delivers."""
+    problems, listed = [], []
+    for name in files:
+        path = Path(name) if Path(name).is_absolute() else root / name
+        relative = rel(root, path)
+        listed.append(relative)
+        if not path.exists() and git(root, "--literal-pathspecs", "ls-files", "--error-unmatch", "--",
+                                     relative).returncode and git(root, "cat-file", "-e", f"HEAD:{relative}").returncode:
+            problems.append({"file": relative, "line": None, "message": "does not exist and git does not track it.",
+                             "fix": "Correct the path, or take it off the list."})
+    folder = spec_dir(root, item_id) if item_id else None
+    if folder and (folder / "spec.md").is_file() and any(Path(f).parts[:1] != (".es",) for f in listed):
+        record = rel(root, folder / "proofs.md")
+        if record not in listed or not (folder / "proofs.md").is_file():
+            problems.append({"file": record, "line": None,
+                             "message": f"the commit delivers files of {item_id} without its proof record.",
+                             "fix": f"Fill it in and add {record} to the files."})
+    return problems
 
 
 def run(argv):

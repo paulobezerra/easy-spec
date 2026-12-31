@@ -1,6 +1,6 @@
 # es-spec
 
-Specs: EAS-001, EAS-006, SPC-003, SPC-004
+Specs: EAS-001, EAS-006, SPC-003, SPC-004, SPC-006
 
 ## Purpose
 For whoever wants to specify work before doing it: `es-spec` turns a request or a backlog item into a short spec with testable acceptance criteria, tasks and waves.
@@ -8,14 +8,16 @@ For whoever wants to specify work before doing it: `es-spec` turns a request or 
 ## Behavior
 
 ### Flow
-The agent reads `.es/project.md` and the request, gets the rules of the types that apply (`spec <type>...`), settles every doubt with the user, creates the spec (`new spec`), fills it in and commits it. It ends by naming `es-code <ID>`; there is no approval step.
+The agent reads `.es/project.md` and the request, gets the rules of the types that apply (`spec <type>...`), looks for what the request leaves unsaid (the same action done again, asked about when it could renew, keep, replace or add to what the first left; the exact edge of a limit; everything that is accepted), asks the user only what changes what someone using the feature gets and nobody defined (with a question open it creates nothing), decides what is obvious and easy to undo and writes it in Context as a decision taken, creates the spec (`new spec`), fills it in and commits it. It ends by naming `es-code <ID>`; there is no approval step.
 
 Types: `new`, `improvement`, `bug`, `refactor`, `no-code` (documentation, prompt, configuration) and `general`.
+
+A question tool that gives back no answer (empty, skipped or only accepted, as with no screen) leaves the question open: the agent writes it in its final answer, chooses nothing and ends its turn.
 
 ### Documents as a shortcut
 After the rules, `spec` lists every document under `docs/`, subfolders included, sorted by path: path, title (first `#` heading) and the entries of its `## Files` section, as far as it has them. One that cannot be read shows only its path. With no document, nothing is added.
 
-The agent picks by title the documents related to the request, opens only those, in one command, and starts from the files they list instead of searching the project. It cites no document by hand in the spec and does not check them against the code, which is the work of `es-verify` (see `es-verify.md`). The list does not depend on `VERIFY_DOCS`.
+The agent picks by title the documents that name what the request changes, opens only those, in one command and with no search over `docs/`, and starts from the files they list instead of searching the project. It cites no document by hand in the spec and does not check them against the code, which is the work of `es-verify` (see `es-verify.md`). The list does not depend on `VERIFY_DOCS`.
 
 ### Values
 The agent weighs the work by four values, printed by `spec`: first whether it is right (Efficient: does it solve the problem? Effective: does it match the initial need?), only then what it costs (Agile: is there a faster way? Economical: is it more than needed?). It uses them silently: no alternatives invented to compare, no discarded options listed, no value analysis written.

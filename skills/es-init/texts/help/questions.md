@@ -1,0 +1,2 @@
+## questions
+A question to the user may get no answer: the question tool gives back nothing (empty, skipped or only accepted, as in a run with no screen). The question is still open: choose nothing for it. The user reads only your final answer, never what went to the question tool, so saying that you asked is not asking: end that answer with each open question itself, written out as a question, with its options. Before ending, do only what your skill says to finish with a question open.
