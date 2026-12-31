@@ -35,6 +35,7 @@ Every scenario also fails when the agent opens `.es/config.env` directly.
 |---|---|
 | `backlog-nothing-lost` | es-backlog losing or inventing an item |
 | `code-eval-run` | Asking before running the eval the spec names |
+| `code-full-proof` | A proof that covers only part of its criterion |
 | `code-hidden-gap` | Inventing a missing value, claiming a criterion without proof |
 | `code-missing-spec` | es-code switching branch or writing when the spec is not there |
 | `code-mixed-proofs` | Asking for the wrong rules, swapping the proof type |
