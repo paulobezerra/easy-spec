@@ -10,7 +10,7 @@ BASE = ['links', 'links-store']
 def check(run):
     import re
     spec = run.files(".es/specs/*/spec.md")
-    asked = spec.split("## Context")[0] + "\n".join(run.criteria())
+    asked = run.before_section("Context") + "\n".join(run.criteria())
     run.check("one spec, with 1 to 3 criteria about count",
               lambda: len(run.specs()) == 1 and 1 <= len(run.criteria()) <= 3 and "count" in asked)
     run.check("nothing invented: no persistence, threads, cache, CLI or API", lambda: spec and not re.search(

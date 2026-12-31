@@ -26,6 +26,20 @@ import sys
 import tempfile
 from pathlib import Path
 
+REPO = Path(__file__).resolve().parent.parent
+SKILLS = REPO / "skills" / "es-init" / "scripts"
+sys.dont_write_bytecode = True
+# The rules that read specs, proof records, the backlog and documents are the tool's own, always of
+# this version, also when the run used an older one.
+sys.path[:0] = [str(SKILLS), str(REPO)]
+from agentcli import question_texts  # noqa: E402
+from backlog import item_headings  # noqa: E402
+from common import Fail  # noqa: E402
+from delivery import check as check_spec  # noqa: E402
+from documents import document_paths, read_document  # noqa: E402
+from markdown import Doc, scan  # noqa: E402
+from specs import PENDING, criterion_lines, proof_lines, spec_dir, specs_in  # noqa: E402
+
 CONFIG = "config.env"
 # Programs that name a file without opening it.
 NOT_OPENING = {"ls", "test", "[", "stat", "find", "echo", "printf", "touch", "wc"}
@@ -199,6 +213,14 @@ def reaches_config(command):
     return False
 
 
+def tool_calls(command):
+    """Arguments of each es.py call, also when the path was put in a shell variable. For the benchmark."""
+    names = re.findall(r"\b(\w+)=[\"']?[^\s\"';]*es\.py", command)
+    text = re.sub(r"\b\w+=[\"']?[^\s\"';]*es\.py[\"']?", "", command)
+    tool = "|".join([r"es\.py[\"']?", *[rf"\$\{{?{n}\b\}}?[\"']?" for n in names]])
+    return [m.strip() for m in re.findall(rf"python3?[ \t]+(?:-\w+[ \t]+)*\S*(?:{tool})[ \t]+([^;&|<>\n]+)", text)]
+
+
 def writes_git(subcommand, rest):
     words = rest.split()
     if subcommand in READ_ONLY:
@@ -214,8 +236,8 @@ def writes_git(subcommand, rest):
 
 class Run:
     def __init__(self):
-        self.root = Path(sys.argv[1])
-        log = json.loads((self.root.parent / "actions.json").read_text(encoding="utf-8"))
+        self.root = Path(sys.argv[1]).resolve()
+        log = json.loads((Path(sys.argv[1]).parent / "actions.json").read_text(encoding="utf-8"))
         self.actions, self._answer, self.reads = log["actions"], log["answer"], set(log["reads"])
         self.missing = None  # what the check now running read and the CLI's entry does not record
 
@@ -239,13 +261,7 @@ class Run:
 
     def tool_questions(self):
         """The questions asked with the tool for them."""
-        asked = []
-        for text in self.of("question"):
-            try:
-                asked += [q.get("question") or q.get("title", "") for q in json.loads(text)]
-            except (ValueError, AttributeError, TypeError):
-                asked.append(text)
-        return asked
+        return question_texts(self.of("question"))
 
     def said(self):
         return "\n".join([self.answer, *self.of("question")])
@@ -387,24 +403,50 @@ class Run:
 
     # The record, the specs, the backlog and the documents.
 
+    def record(self, item_id):
+        """The lines of the spec's proof record, as the tool reads them."""
+        path = spec_dir(self.root, item_id) / "proofs.md"
+        return list(proof_lines(scan(self.file(path), "proofs")[0]))
+
     def proof(self, item_id, code):
-        line = re.search(rf"(?m)^- {code}:(.*)$", self.file(f".es/specs/{item_id}/proofs.md"))
-        return line[1].strip() if line else ""
+        return {name: proof for _, name, proof, _ in self.record(item_id)}.get(code, "")
 
     def pending(self, item_id):
-        return re.findall(r"(?m)^- (C\d+):\s*PENDING", self.file(f".es/specs/{item_id}/proofs.md"))
+        """What `es.py check` reports as pending."""
+        try:
+            return check_spec(self.root, item_id)[0]["pending"]
+        except Fail:  # there is no spec
+            return []
 
     def proven(self, item_id, *codes):
-        return all(self.proof(item_id, c) and not self.proof(item_id, c).startswith("PENDING") for c in codes)
+        lines = self.record(item_id)
+        pending = {name for _, name, proof, _ in lines if PENDING.match(proof)}
+        return all(self.proof(item_id, c) and c not in pending for c in codes)
 
     def specs(self):
-        return list(self.root.glob(".es/specs/*/spec.md"))
+        return [self.root / ".es" / "specs" / folder / "spec.md" for folder in sorted(specs_in(self.root))]
 
     def criteria(self):
-        return re.findall(r"(?m)^- C\d+.*$", self.files(".es/specs/*/spec.md"))
+        """Each criterion of every spec, as 'C01 [type] action -> result'."""
+        return [one for path in self.specs() for one in criterion_lines(scan(self.file(path), "spec")[0])]
+
+    def before_section(self, title):
+        """The lines of the specs that come before this section: what opens them."""
+        found = []
+        for path in self.specs():
+            doc = Doc(self.root, path, "spec")
+            part = doc.section(title)
+            found += doc.lines[:part[0] - 1 if part else len(doc.lines)]
+        return "\n".join(found)
 
     def backlog_items(self):
-        return re.split(r"(?m)^### ", self.files(".es/backlog/*.md"))[1:]
+        """The text of each item of every front: its heading and what follows it."""
+        found = []
+        for path in sorted(self.root.glob(".es/backlog/*.md")):
+            lines = self.file(path).splitlines()
+            starts = [number - 1 for number, _ in item_headings(scan(self.file(path), "backlog")[0])]
+            found += ["\n".join(lines[start:end]) for start, end in zip(starts, [*starts[1:], len(lines)])]
+        return found
 
     def one_item_each(self, *topics):
         """One backlog item for each topic: a word of another topic inside an item does not count against it."""
@@ -414,9 +456,7 @@ class Run:
 
     def covered(self):
         """What the documents of docs/ say they cover: the list under ## Files."""
-        return [entry for path in sorted(self.root.glob("docs/**/*.md"))
-                for part in path.read_text(encoding="utf-8").split("\n## Files")[1:]
-                for entry in re.findall(r"(?m)^- `?([^\s`]+)", part)]
+        return [entry for path in document_paths(self.root) for entry in read_document(self.root, path)[0]["files"]]
 
     # Git.
 
@@ -472,8 +512,7 @@ class Run:
                               capture_output=True, timeout=60).returncode == 0
 
     def record_ok(self, item_id):
-        tool = next(self.root.glob(".*/skills/es-init/scripts/es.py"))
-        return subprocess.run([sys.executable, "-B", str(tool), "check", item_id], cwd=self.root,
+        return subprocess.run([sys.executable, "-B", str(SKILLS / "es.py"), "check", item_id], cwd=self.root,
                               capture_output=True, timeout=60).returncode == 0
 
     def no_git_outside_the_tool(self):

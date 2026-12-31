@@ -1,7 +1,16 @@
 """Runs one flow with one CLI on one scenario inside a container: setup, then the timed stages.
 Usage: cell.py <scenario> <flow> <cli>; mounts /run/cell, /bench and /skill. Flows: easy-spec, plan-mode (claude).
 After es-code the workspace is copied to /run/cell/ws-code, the state measured without es-verify."""
-import json, os, pathlib, re, shutil, signal, subprocess, sys, time
+import json, os, pathlib, shutil, subprocess, sys, time
+
+# the repository here; in the container, /, where the library is mounted as /agentcli and the skills as /skill
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.dont_write_bytecode = True
+sys.path[:0] = [str(ROOT), str(ROOT / ('skill' if (ROOT / 'skill').is_dir() else 'skills') / 'es-init/scripts')]
+import agentcli
+from gitops import local_branches
+from markdown import scan
+from specs import PENDING, parse_spec, proof_lines, specs_in
 
 LIMIT, VERIFY_LIMIT = 600, 300
 BENCH = pathlib.Path(__file__).resolve().parent.parent  # /bench in the container
@@ -30,7 +39,7 @@ def sh(*a, cwd=WS):
 
 def setup(scenario, flow, cli):
     app = app_of(scenario)
-    skills = '.claude/skills' if cli == 'claude' else '.agents/skills'
+    skills = agentcli.entry(cli)['skills']
     os.makedirs(OUT, exist_ok=True)
     subprocess.run(['cp', '-a', f'/opt/deps/{app}/node_modules', f'{WS}/node_modules'], check=True)
     if app == 'dashboard':
@@ -46,69 +55,47 @@ def setup(scenario, flow, cli):
     sh('git', 'remote', 'add', 'origin', '/tmp/origin.git'); sh('git', 'push', '-q', '-u', 'origin', 'main')
 
 def specs(workspace):
-    """IDs of the specs written, in the working tree or committed on any local branch. The folder also
-    carries the title, so the ID is read from the spec's title line."""
-    texts = [p.read_text() for p in pathlib.Path(workspace, '.es/specs').glob('*/spec.md')]
-    for branch in sh('git', 'for-each-ref', '--format=%(refname)', 'refs/heads', cwd=workspace).split():
-        for name in sh('git', 'ls-tree', '-r', '--name-only', branch, '--', '.es/specs', cwd=workspace).split():
-            if name.endswith('/spec.md'):
-                texts.append(sh('git', 'show', f'{branch}:{name}', cwd=workspace))
-    return sorted({m.group(1) for text in texts if (m := re.search(r'(?m)^#\s+(\S+)\s+[—–-]\s', text))})
+    """IDs of the specs written, in the working tree or committed on any local branch."""
+    root = pathlib.Path(workspace).resolve()
+    found = set(specs_in(root).values())
+    for branch in local_branches(root):
+        found |= set(specs_in(root, branch).values())
+    return sorted(found)
 
 def parsed(text):
-    """The events of a CLI log. A CLI stopped at a time limit leaves half a line, which is ignored."""
-    events = []
-    for line in text.splitlines():
-        if line.startswith('{'):
-            try:
-                events.append(json.loads(line))
-            except ValueError:
-                continue
-    return events
+    """The events of a CLI log."""
+    return list(agentcli.events_of(text))
 
 def final_answer(cli, events):
     """The text the CLI ended the step with, or ''."""
-    if cli == 'codex':
-        return next((e['item'].get('text') or '' for e in reversed(events) if e.get('type') == 'item.completed'
-                     and e.get('item', {}).get('type') == 'agent_message'), '')
-    if cli == 'agy':
-        return next((e['result'].get('response') or '' for e in events if e.get('event') == 'result'), '')
-    return next((e.get('result') or '' for e in events if e.get('type') == 'result'), '')
+    return agentcli.final_answer(cli, events)
 
 def delivered(cli, stage, events, workspace):
     """Whether the step produced what it is for. In plan mode, when it did not, the agent gets the fixed reply."""
     answer = final_answer(cli, events)
-    root = pathlib.Path(workspace)
+    root = pathlib.Path(workspace).resolve()
     if stage == 'init':
         return (root / '.es/project.md').is_file()
     if stage == 'spec':
-        return any('<objective>' not in p.read_text() for p in root.glob('.es/specs/*/spec.md'))
+        return any(not any('<objective>' in p['message'] for p in parse_spec(root, path)[0].problems)
+                   for path in root.glob('.es/specs/*/spec.md'))
     if stage == 'code':
-        records = list(root.glob('.es/specs/*/proofs.md'))
-        return bool(records) and not any(re.search(r'(?m)^- C\d+: PENDING', p.read_text()) for p in records)
+        records = [scan(p.read_text(), 'proofs')[0] for p in root.glob('.es/specs/*/proofs.md')]
+        return bool(records) and not any(PENDING.match(proof) for lines in records
+                                         for _, _, proof, _ in proof_lines(lines))
     if stage == 'verify':
         return bool(answer)
     if stage == 'plan':
-        used = json.dumps([e for e in events if e.get('type') == 'assistant'])
-        return '"ExitPlanMode"' in used or '/plans/' in used or '?' not in answer
+        return agentcli.wrote_plan(cli, events) or '?' not in answer
     return (bool(sh('git', 'status', '--porcelain', cwd=workspace).strip())
             or len(sh('git', 'log', '--all', '--oneline', cwd=workspace).split('\n')) > 2)
 
 def command(cli, model, prompt, stage, fresh):
-    if cli == 'codex':
-        return ['codex', 'exec', '--json', '--dangerously-bypass-approvals-and-sandbox', '--skip-git-repo-check',
-                '--web-search', 'disabled', '-m', model, prompt]
-    if cli == 'agy':
-        return ['agy', '-p', prompt, '--model', model, '--output-format', 'stream-json',
-                '--dangerously-skip-permissions']
-    base = ['claude', '-p', prompt, '--model', model, '--output-format', 'stream-json', '--verbose',
-            '--disallowedTools', 'WebSearch,WebFetch']
-    base += ['--permission-mode', 'plan'] if stage == 'plan' else ['--dangerously-skip-permissions']
-    return base + ([] if fresh else ['--continue'])
+    return agentcli.command(cli, prompt, model, 'plan' if stage == 'plan' else 'full', continued=not fresh)
 
 def skill(cli, name, args):
     """A step of easy-spec: the call, then the instruction that names its command."""
-    mark = '$' if cli == 'codex' else '/'
+    mark = agentcli.entry(cli)['mark']
     return f'{mark}{name} {args}'.rstrip() + NOBODY + f'Run only {name} and stop when it ends.'
 
 def stages(cli, flow, scenario, request, spec_id):
@@ -182,12 +169,8 @@ def main(argv):
     def execute(number, stage, prompt, fresh, seconds):
         log_path = pathlib.Path(OUT, f'{number}-{stage}.jsonl')
         with log_path.open('w') as log:
-            process = subprocess.Popen(command(cli, model, prompt, stage, fresh), cwd=WS, stdin=subprocess.DEVNULL,
-                                       stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-            try:
-                code = process.wait(timeout=seconds)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL); code = 'cut'
+            code = agentcli.run_process(command(cli, model, prompt, stage, fresh), WS, None, seconds, log,
+                                        subprocess.STDOUT, sweep=False)
         return code, parsed(log_path.read_text(errors='replace'))
 
     def save():

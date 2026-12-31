@@ -11,10 +11,9 @@ from concurrent.futures import ThreadPoolExecutor
 import metrics
 from scenarios import CACHE, HERE, IMAGE, NAMES, RUNS, judge, materialize
 
-sys.path.insert(0, str(HERE.parent / 'evals'))
-import importlib.util
-spec = importlib.util.spec_from_file_location('evals_run', HERE.parent / 'evals/run.py')
-evals = importlib.util.module_from_spec(spec); spec.loader.exec_module(evals)
+sys.path[:0] = [str(HERE.parent), str(HERE.parent / 'evals')]
+import agentcli
+import checklib
 
 FLOWS, CLIS = ('easy-spec', 'plan-mode'), ('claude', 'codex', 'agy')
 ORDER = ('planted-defect', 'improvement', 'new-application')  # cheapest first
@@ -59,15 +58,15 @@ def measure(out, cli, verify):
     for path in sorted(out.glob('*.jsonl'), key=lambda p: int(p.name.split('-')[0])):
         if not verify and path.stem.endswith('-verify'):
             continue
-        commands, final = evals.read_transcript(path.read_text(errors='replace'))
+        commands, final = agentcli.read_transcript(path.read_text(errors='replace'), cli)
         # modelUsage adds up over a continued session: keep each session's largest figure, do not sum them
         used = sum(m.get(k, 0) for m in (final.get('modelUsage') or {}).values()
                    for k in ('inputTokens', 'outputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens'))
         session = final.get('session_id') or path.name
         everything[session] = max(used, everything.get(session, 0))
-        calls += [c for command in commands for c in evals.tool_calls(command)]
-        outside += [f'git {s}{r}'.strip() for command in commands for _, s, r in evals.GIT_CALL.findall(command)
-                    if evals.writes_git(s, r)]
+        calls += [c for command in commands for c in checklib.tool_calls(command)]
+        outside += [f'git {s}{r}'.strip() for command in commands for _, s, r in checklib.GIT_CALL.findall(command)
+                    if checklib.writes_git(s, r)]
     return result | {'tokens_with_subagents': sum(everything.values()), 'tool_calls': calls,
                      'git_outside_tool': outside}
 
@@ -101,7 +100,8 @@ def cell(base, name, args):
     login, sub, names = LOGIN[cli]
     (home / sub).mkdir(parents=True)
     command = ['run', '--rm', '--name', f'easy-bench-{tag}', '-v', f'{folder}:/run/cell', '-v', f'{HERE}:/bench:ro',
-               '-v', f'{HERE.parent / "skills"}:/skill:ro', '-e', 'HOME=/run/cell/home']
+               '-v', f'{HERE.parent / "skills"}:/skill:ro', '-v', f'{HERE.parent / "agentcli"}:/agentcli:ro',
+               '-e', 'HOME=/run/cell/home']
     if cli == 'claude':
         command += ['-e', 'CLAUDE_CONFIG_DIR=/run/cell/home/.claude', '-e', 'IS_SANDBOX=1']
     for file in names:

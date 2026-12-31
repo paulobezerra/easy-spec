@@ -2,11 +2,10 @@
 import json
 import subprocess
 import sys
-import tempfile
 import unittest
-from pathlib import Path
 
-EVALS = Path(__file__).resolve().parent.parent / "evals"
+from support import EVALS, temporary_folder
+
 sys.path.insert(0, str(EVALS))
 import checklib  # noqa: E402
 
@@ -54,9 +53,7 @@ class Opening(unittest.TestCase):
 
 class Reading(unittest.TestCase):
     def run_of(self, answer="", actions=(), files=None):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        root = Path(temporary.name) / "project"
+        root = temporary_folder(self) / "project"
         for path, text in {"docs/a.md": "# A\n\nThe first rule.\n", "docs/b.md": "# B\n\nThe second rule.\n",
                            **(files or {})}.items():
             (root / path).parent.mkdir(parents=True, exist_ok=True)

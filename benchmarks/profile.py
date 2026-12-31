@@ -7,10 +7,10 @@ A turn is one model message of the main session (subagents left out, as in the r
 Its tokens are its context plus output, scaled so that each step adds up to the CLI's result total,
 and split equally among the kinds of work its tool calls did.
 """
-import collections, importlib.util, json, pathlib, re, sys
+import collections, json, pathlib, re, sys
 
-_spec = importlib.util.spec_from_file_location('evals_run', pathlib.Path(__file__).resolve().parent.parent / 'evals/run.py')
-evals = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(evals)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / 'evals'))
+import checklib
 
 RUNS = pathlib.Path.home() / '.cache/easy-spec-bench/runs'
 KINDS = ('tool', 'read', 'tests', 'code', 'app', 'closing', 'other')
@@ -30,7 +30,7 @@ def kinds(name, args):
     command = args.get('command', '')
     head = command.split('<<')[0] if '<<' in command else command
     found = set()
-    if evals.tool_calls(command): found.add('tool')
+    if checklib.tool_calls(command): found.add('tool')
     if TESTS.search(head): found.add('tests')
     if APP.search(head): found.add('app')
     if WRITE.search(head): found.add('code')
@@ -86,7 +86,7 @@ def stage(path):
             command = b['input'].get('command', '')
             tests += len(TESTS.findall(command.split('<<')[0]))
             reads.update(files_read(b['name'], b['input']))
-            calls += [(c, errors.get(b['id'], False)) for c in evals.tool_calls(command)]
+            calls += [(c, errors.get(b['id'], False)) for c in checklib.tool_calls(command)]
         rows.append((found or {'closing'}, size + u.get('output_tokens', 0)))
     scale = total / sum(n for _, n in rows) if rows and total else 1
     by_turns, by_tokens = collections.Counter(), collections.Counter()

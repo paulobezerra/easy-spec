@@ -27,7 +27,6 @@ import json
 import os
 import re
 import runpy
-import shlex
 import shutil
 import signal
 import subprocess
@@ -40,9 +39,9 @@ from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
 REPO = EVALS.parent
-sys.path.insert(0, str(EVALS))
-from checklib import GIT_CALL, writes_git  # noqa: E402,F401  the benchmark reads them from here
-AGENTS = set()
+sys.path.insert(0, str(REPO))
+from agentcli import (AGENTS, command, entries, environment, home_of, kill, read_log,  # noqa: E402
+                      run_process)
 PASSED, FAILED, UNMEASURED = "passed", "failed", "not measured"
 CONFIG = "GIT={git}\nBASE_BRANCH=main\nVERIFY_DOCS=no\nARTIFACT_LANGUAGE=en\n"
 
@@ -105,205 +104,13 @@ def prepare(scenario, folder, cli, skills):
         git(folder, "remote", "set-head", "origin", data["REMOTE"])
 
 
-def get(value, path):
-    for key in path.split("."):
-        value = value.get(key) if isinstance(value, dict) else None
-    return value
-
-
-def picks(event, rule):
-    """The values a reading rule of the configuration takes from one line of a log. With "containing",
-    only the ones holding that text; with "keys", the keys of what is there; with "decode", a text
-    logged as a JSON string."""
-    items = get(event, rule["each"]) if "each" in rule else [event]
-    for item in items if isinstance(items, list) else []:
-        if not (isinstance(item, dict) and all(get(item, k) == v for k, v in rule.get("where", {}).items())):
-            continue
-        value = get(item, rule["value"])
-        for one in (value if rule.get("keys") and isinstance(value, dict) else [value]):
-            if one in (None, ""):
-                continue
-            one = as_text(one, rule.get("decode"))
-            if rule.get("containing", "") in one:
-                yield one
-
-
-def as_text(value, decode=False):
-    if isinstance(value, list) and value and all(isinstance(v, dict) and "text" in v for v in value):
-        return "\n".join(v["text"] for v in value)  # a result given in blocks
-    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
-        return shlex.join(value)  # a command logged word by word
-    if not isinstance(value, str):
-        return json.dumps(value)
-    if decode:
-        try:
-            decoded = json.loads(value)
-        except ValueError:
-            return value
-        return decoded if isinstance(decoded, str) else value
-    return value
-
-
-def unwrap(command):
-    """The script of a command logged as `<shell> -lc '<script>'`."""
-    try:
-        words = shlex.split(command)
-    except ValueError:
-        return command
-    wrapped = len(words) == 3 and words[0].endswith("sh") and words[1] in ("-c", "-lc")
-    return words[2] if wrapped else command
-
-
-def events_of(text):
-    for line in text.splitlines():
-        if not line.startswith("{"):
-            continue
-        try:
-            yield json.loads(line)
-        except ValueError:  # a CLI stopped at the time limit leaves half a line
-            continue
-
-
-def actions_of(event, rules, agent):
-    for rule in rules:
-        for value in picks(event, rule):
-            value = unwrap(value) if rule["kind"] == "command" else value
-            yield {"kind": rule["kind"], "text": value, "agent": agent}
-
-
-def read_sessions(session, home, main, children):
-    """The actions of the session files of a run, the main one first, and whether all were there."""
-    actions, queue, complete = [], list(dict.fromkeys([*main, *children])), bool(main)
-    for identifier in queue:  # grows: a subagent may start its own
-        files = sorted(home.glob(session["files"].format(id=identifier)))
-        complete = complete and bool(files)
-        for path in files:
-            for event in events_of(path.read_text(encoding="utf-8", errors="replace")):
-                queue += [c for rule in session.get("children", []) for c in picks(event, rule) if c not in queue]
-                actions += actions_of(event, session["actions"], "main" if identifier in main else identifier)
-    return actions, complete
-
-
-def read_log(text, cli, home=None):
-    """What the CLI's entry can read from its output and, when it names them, from its session files
-    under home: actions in order, answer, error and summary."""
-    session = cli.get("session", {})
-    in_sessions = {r["kind"] for r in session.get("actions", [])}
-    tells_agents = "parent" in cli or "children" in session
-    log = {"actions": [], "answer": "", "error": "", "summary": []}
-    reads = ({r["kind"] for r in cli.get("actions", [])} | in_sessions | set(cli.get("absent", []))
-             | ({"answer"} if "answer" in cli else set()) | ({"agent"} if tells_agents else set()))
-    main, children = [], []
-    for event in events_of(text):
-        agent = get(event, cli["parent"]) if "parent" in cli else None
-        log["actions"] += actions_of(event, cli.get("actions", []), agent or "main")
-        for rule, found in ((session.get("main"), main), *((r, children) for r in session.get("children", []))):
-            found += picks(event, rule) if rule else ()
-        for name in ("answer", "error"):
-            for value in picks(event, cli[name]) if name in cli else ():
-                log[name] = value
-        rule = cli.get("summary")
-        if rule and all(get(event, k) == v for k, v in rule["where"].items()):
-            log["summary"] = [f"{f}: {json.dumps(get(event, f))}" for f in rule["fields"]]
-    if session and home:
-        actions, complete = read_sessions(session, home, main, children)
-        log["actions"] += actions
-        if not complete:  # part of what was done is nowhere to be seen
-            reads -= in_sessions | {"agent"}
-    log["reads"] = sorted(reads)
-    return log
-
-
-def read_transcript(text):
-    """Commands and result of a stream-json transcript. The benchmark reads its cells with it."""
-    commands, result = [], {}
-    for line in text.splitlines():
-        if not line.startswith("{"):
-            continue
-        try:
-            event = json.loads(line)
-        except ValueError:  # a CLI stopped at a time limit leaves half a line
-            continue
-        if event.get("type") == "result":
-            result = event
-        message = event.get("message")  # plain text in some system events, such as permission_denied
-        content = message.get("content") if isinstance(message, dict) else None
-        for block in content if isinstance(content, list) else []:
-            if block.get("type") == "tool_use" and block.get("name") == "Bash":
-                commands.append(block["input"].get("command", ""))
-    return commands, result
-
-
-def tool_calls(command):
-    """Arguments of each es.py call, also when the path was put in a shell variable. For the benchmark."""
-    names = re.findall(r"\b(\w+)=[\"']?[^\s\"';]*es\.py", command)
-    text = re.sub(r"\b\w+=[\"']?[^\s\"';]*es\.py[\"']?", "", command)
-    tool = "|".join([r"es\.py[\"']?", *[rf"\$\{{?{n}\b\}}?[\"']?" for n in names]])
-    return [m.strip() for m in re.findall(rf"python3?[ \t]+(?:-\w+[ \t]+)*\S*(?:{tool})[ \t]+([^;&|<>\n]+)", text)]
-
-
-def home_of(cli, folder):
-    """A home of the run's own, holding only the files the entry lists, linked: a login and no skill."""
-    for name in cli["home"]:
-        source = Path.home() / name
-        if source.exists():
-            (folder / name).parent.mkdir(parents=True, exist_ok=True)
-            (folder / name).symlink_to(source)
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
-
-
-def environment(cli):
-    """The child session must not inherit what the entry names from this one."""
-    unset, keep = tuple(cli.get("unset", [])), set(cli.get("keep", []))
-    return {k: v for k, v in os.environ.items() if k in keep or not (unset and k.startswith(unset))}
-
-
-def descendants(pid):
-    """Every process below pid, also one that opened its own session."""
-    try:
-        table = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
-    except OSError:
-        return []
-    children = {}
-    for line in table.split("\n"):
-        if line.strip():
-            child, parent = map(int, line.split())
-            children.setdefault(parent, []).append(child)
-    found, queue = [], [pid]
-    while queue:
-        below = children.get(queue.pop(), [])
-        found += below
-        queue += below
-    return found
-
-
-def kill(process):
-    """The agent and what it opened: a command left running goes on spending."""
-    below = descendants(process.pid) if process.poll() is None else []
-    for send, target in [(os.killpg, process.pid), *[(os.kill, p) for p in below]]:
-        try:
-            send(target, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
-
-
 def agent(command, folder, env, limit):
     """Its output and errors go to files, so a process left behind cannot hold the run."""
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
         try:
-            process = subprocess.Popen(command, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=output,
-                                       stderr=errors, start_new_session=True)
+            code = run_process(command, folder, env, limit, output, errors)
         except OSError as problem:
             return "", str(problem), 127
-        AGENTS.add(process)
-        try:
-            code = process.wait(timeout=limit)
-        except subprocess.TimeoutExpired:
-            code = "cut"
-        kill(process)
-        process.wait()
-        AGENTS.discard(process)
         texts = []
         for stream in (output, errors):
             stream.seek(0)
@@ -337,15 +144,13 @@ def run(scenario, target, options):
     started = time.monotonic()
     cli, folder = options["cli"], target / "project"
     prepare(scenario, folder, cli, options["skills"])
-    values = {"prompt": cli.get("mark", "/") + load(scenario)["PROMPT"][1:], "model": options["model"],
-              "effort": options["effort"]}
-    parts = cli["command"] + (cli.get("effort", []) if options["effort"] else [])
-    command = [re.sub(r"\{(prompt|model|effort)\}", lambda m: values[m[1]], part) for part in parts]
+    prompt = cli.get("mark", "/") + load(scenario)["PROMPT"][1:]
+    line = command(cli, prompt, options["model"], "eval", options["effort"])
     env, home = environment(cli), None
     if "home" in cli:
         home = home_of(cli, target / "home")
         env["HOME"] = str(home)
-    output, errors, code = agent(command, folder, env, options["limit"])
+    output, errors, code = agent(line, folder, env, options["limit"])
     (target / "transcript.jsonl").write_text(output, encoding="utf-8")
     log = read_log(output, cli, home or Path.home())
     (target / "answer.md").write_text(log["answer"], encoding="utf-8")
@@ -388,9 +193,10 @@ def main(argv=None):
     options = parser.parse_args(argv)
     config = json.loads(options.config.read_text(encoding="utf-8"))
     name = options.cli or config["cli"]
-    if name not in config["clis"]:
-        parser.error(f"unknown CLI: {name}. Configured: {', '.join(config['clis'])}")
-    cli = config["clis"][name]
+    clis = {**entries(), **config.get("clis", {})}
+    if name not in clis:
+        parser.error(f"unknown CLI: {name}. Configured: {', '.join(clis)}")
+    cli = clis[name]
     scenarios = scenarios_in(options.scenarios)
     skills = {n: skill_of(s) for n, s in scenarios.items()}
     unknown = [n for n in options.names if n not in scenarios and n not in skills.values()]
@@ -406,7 +212,7 @@ def main(argv=None):
             versions.insert(0, ("old", old_skills(options.ref, out / "old-skills"), 1))
         except ValueError as problem:
             parser.error(f"--ref {options.ref}: {problem}")
-    common = {"cli": cli, "model": options.model or cli["model"], "effort": options.effort, "limit": config["limit"]}
+    common = {"cli": cli, "model": options.model or config["models"][name], "effort": options.effort, "limit": config["limit"]}
     jobs = [(n, version, number, source) for n in chosen for version, source, runs in versions
             for number in range(1, runs + 1)]
     results = []

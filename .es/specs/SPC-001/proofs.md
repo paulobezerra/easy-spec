@@ -1,6 +1,6 @@
 # Proofs: SPC-001
 
-- C01: tests/test_es.py - Config.test_config_creates_the_five_lines_in_order
+- C01: tests/test_es.py - Config.test_config_writes_the_four_keys_in_order
 - C02: tests/test_es.py - Config.test_config_changes_one_line_and_shows_the_values
 - C03: tests/test_es.py - Config.test_config_refuses_and_writes_nothing
 - C04: tests/test_es.py - Config.test_check_names_file_line_and_fix_of_each_problem
