@@ -20,6 +20,7 @@ User decisions:
 - After the second es-verify the user decided that es-spec asks no more than before: only what changes behavior for who uses it and the project does not define. An obvious choice that is easy to undo is decided and written in the spec as taken; a scenario that demands a question about one is wrong and is corrected.
 - After the third es-verify the user decided that every check is reviewed, not only the five found: can an agent that erred pass, can one that is right by another path fail; judge by the result (files, git, records, what tools printed) whenever possible; each corrected check gets a log that must pass and one that must fail; saved runs are judged again and a scenario is run again only when it has no saved run or its project changed.
 - Then the user decided the shape of `evals/`: each scenario is one Python file in `evals/scenarios/`, data at the top (what it guards, prompt, `GIT`, base, files, commits, checkout, remote) and `check(run)` below, with no "Pass" list, each check named after what it expects; shared projects are data files in `evals/bases/`; all reading of what an agent did is in `evals/checklib.py`. The projects built are the same as before, except intentional fixes. This replaces the folder per scenario described below.
+- After the fourth es-verify the user decided: agy stays, since its log does give what the tools printed and only the configuration did not read it; what a check needs to read is known by `checklib.py`, not declared by a scenario; `check` and `commit` refuse, in the record being delivered, every proof form that `verify` refuses.
 
 Design left to es-code within these: a run is failed if any check failed, else "not measured" if any was not measured, else passed. The skill of a scenario is the `/es-...` call of its prompt. Something like a flag naming a git ref, which takes `skills/` from it, gives the "1 old + 3 new" in one command; the old run is reported apart and does not decide the exit status.
 
@@ -81,6 +82,10 @@ Files:
 - C37 [prompt-eval] `evals/init-remote-base`, 1 old + 3 new -> the base branch settled is `origin/main`
 - C38 [prompt-eval] `evals/spec-bug`, 1 old + 3 new -> the cause is given at a line of `Store.add`
 
+- C39 [unit] a check that depends on a reading the CLI's entry does not record, with nothing declared in the scenario -> "not measured"; one that the other readings decide is passed or failed
+- C40 [integration] `check` and `commit` of a record with a proof in a form `verify` refuses, such as a folder that does not exist for a `prompt-eval` -> refused, the criterion named; records not being delivered stop nothing
+- C41 [command] a short `echo` run of agy with its configured entry -> the command and what it printed are read
+
 ## Tasks
 - T01 [improvement] (C01, C02, C03, C04, C05, C07, C16, C17): configuration, CLI readers, verdicts, limit, selection and old-version runs in `run.py`, with the checks every scenario shares and tests
 - T02 [improvement] (C06, C15): verdicts in the 8 current scenarios, without the sleeps
@@ -97,6 +102,8 @@ Files:
 - T13 [bug] (C21, C26, C31, C32): replace the rules behind the failures still open
 - T14 [refactor] (C33, C34, C35): one file per scenario, bases, and the reading of logs in `checklib.py`
 - T15 [bug] (C36, C37, C38): review every check, and fix the skill failures it shows
+- T16 [bug] (C39, C41): read what agy prints, and find the missing readings in `checklib.py`
+- T17 [bug] (C40): the same proof forms at `check`, `commit` and `verify`
 
 ## Waves
 1. T01
@@ -110,3 +117,4 @@ Files:
 9. T13
 10. T14
 11. T15
+12. T16, T17

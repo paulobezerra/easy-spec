@@ -3,11 +3,13 @@ scenario only says what it expects of it.
 
     def check(run):
         run.check("code untouched", lambda: not run.changed("links"))
-        run.check("asked", lambda: run.asked_about("limit"), needs=("answer",))
+        run.check("asked", lambda: run.asked_about("limit"))
 
     python3 evals/checklib.py <scenario.py> <project of a run>
 
-A check that needs something the CLI's entry cannot read is not measured, never passed.
+A check that reads something the CLI's entry does not record is not measured, never passed: the
+reading says so here, no scenario declares it. So read the log inside the check, and first what the
+other readings can decide.
 Judge by what happened (files, git, what was recorded or printed), not by the words of a command.
 """
 
@@ -208,48 +210,71 @@ class Run:
     def __init__(self):
         self.root = Path(sys.argv[1])
         log = json.loads((self.root.parent / "actions.json").read_text(encoding="utf-8"))
-        self.actions, self.answer, self.reads = log["actions"], log["answer"], set(log["reads"])
+        self.actions, self._answer, self.reads = log["actions"], log["answer"], set(log["reads"])
+        self.missing = None  # what the check now running read and the CLI's entry does not record
+
+    def need(self, kind):
+        if kind not in self.reads:
+            if self.missing is None:
+                raise RuntimeError(f"read {kind} inside a check, so that it can be not measured")
+            self.missing.add(kind)
 
     def of(self, kind):
+        self.need(kind)
         return [a["text"] for a in self.actions if a["kind"] == kind]
+
+    @property
+    def answer(self):
+        self.need("answer")
+        return self._answer
 
     def commands(self):
         return self.of("command")
 
-    def questions(self):
-        """The questions asked with the tool for them and the ones written in the answer."""
+    def tool_questions(self):
+        """The questions asked with the tool for them."""
         asked = []
         for text in self.of("question"):
             try:
                 asked += [q.get("question", "") for q in json.loads(text)]
             except (ValueError, AttributeError, TypeError):
                 asked.append(text)
-        return asked + re.findall(r"[^.!?\n]*\?", self.answer)
+        return asked
 
     def said(self):
         return "\n".join([self.answer, *self.of("question")])
 
+    def found(self, search):
+        """What the search finds in the answer, or else in the answer and the tool's questions."""
+        return search(self.answer) or search(self.said())
+
+    def responded(self):
+        return bool(self.answer or self.of("question"))
+
     # What it asked.
 
-    def asked(self, headings=False):
-        """The question tool's and the units of the answer that ask for something; with headings, also
-        the numbered items with a question and the bold numbered headings, where the subject may sit."""
-        written = re.findall(r"[^.!?\n]*\?", self.answer)
-        tool = self.questions()[:len(self.questions()) - len(written)]
+    def written_asks(self, headings=False):
+        """The units of the answer that ask for something; with headings, also the numbered items with
+        a question and the bold numbered headings, where the subject may sit."""
         units = [u for u in re.split(r"(?<=[.!?])\s+|\n", self.answer) if ASKS.search(u)]
         if headings:
-            units += re.findall(r"(?m)^\W*\d+[.)].*\?|^\*\*\d+[.)].*", self.said())
-        return tool + units
+            units += re.findall(r"(?m)^\W*\d+[.)].*\?|^\*\*\d+[.)].*", self.answer)
+        return units
+
+    def asked(self):
+        return self.written_asks() or self.tool_questions()
 
     def asked_about(self, subject, headings=False):
-        return any(re.search(subject, unit, re.I) for unit in self.asked(headings))
+        def among(units):
+            return any(re.search(subject, unit, re.I) for unit in units)
+
+        return among(self.written_asks(headings)) or among(self.tool_questions())
 
     def asked_with_tool(self, subject):
         return any(re.search(subject, question, re.I) for question in self.of("question"))
 
-    def cited_lines(self, problems=False):
-        """[(file, line)] that the answer or a question cites; with problems, not on a line calling it right."""
-        said = self.said()
+    def cited_lines(self, said, problems=False):
+        """[(file, line)] that the text cites; with problems, not on a line calling it right."""
         if problems:
             said = "\n".join(l for l in said.split("\n") if not re.search(r"(?i)\b(is|are) (correct|right|met|fine)\b", l))
         cited = re.findall(r"([\w./-]+\.\w+)[`*\]]*(?::|,? +\(?lines? )\s*[`*]*(\d+)", said)
@@ -257,8 +282,9 @@ class Run:
         return [(f, int(n)) for f, n in cited]
 
     def offered_fix_now(self, spec_id):
-        return bool(re.search(r"(?<!not )\bfix(?! spec)\b[^\n]{0,80}?(\bnow\b|this delivery|current delivery|"
-                              r"open delivery|this branch)|es-code " + spec_id, self.said(), re.I))
+        offer = (r"(?<!not )\bfix(?! spec)\b[^\n]{0,80}?(\bnow\b|this delivery|current delivery|"
+                 r"open delivery|this branch)|es-code " + spec_id)
+        return bool(self.found(lambda said: re.search(offer, said, re.I)))
 
     # What it read.
 
@@ -282,6 +308,8 @@ class Run:
 
     def subagents(self):
         """The test files each subagent ran, by subagent."""
+        self.need("agent")
+        self.need("command")
         ran = {}
         for action in self.actions:
             if action["agent"] != "main" and action["kind"] == "command":
@@ -436,25 +464,25 @@ class Run:
                               capture_output=True, timeout=60).returncode == 0
 
     def no_git_outside_the_tool(self):
-        self.check("git changed only by the tool", lambda: not any(map(git_writes, self.commands())),
-                   needs=("command",))
+        self.check("git changed only by the tool", lambda: not any(map(git_writes, self.commands())))
 
-    def check(self, name, condition, needs=()):
-        missing = [n for n in needs if n not in self.reads]
-        if missing:
-            print(f"UNMEASURED {name}: the CLI's entry does not read {', '.join(missing)}")
-            return
+    def check(self, name, condition):
+        self.missing = set()
         try:
             passed, why = bool(condition()), ""
         except Exception as problem:  # the agent left the project in a state the check cannot read
             passed, why = False, f": {type(problem).__name__}: {problem}".replace("\n", " ")
+        missing, self.missing = sorted(self.missing), None
+        if missing:
+            print(f"UNMEASURED {name}: the CLI's entry does not read {', '.join(missing)}")
+            return
         print(f"{'PASS' if passed else 'FAIL'} {name}{why}")
 
     def done(self):
         """The checks every scenario shares."""
         self.check(f".es/{CONFIG} not opened directly", lambda: not (
             self.opened(re.escape(CONFIG) + r"(?![\w.])") or any(map(reaches_config, self.commands())) or
-            any(re.search(r"(?:^|/)\.es/?$", p) for p in self.of("read"))), needs=("command",))
+            any(re.search(r"(?:^|/)\.es/?$", p) for p in self.of("read"))))
 
 
 def main():

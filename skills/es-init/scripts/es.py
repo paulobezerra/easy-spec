@@ -1392,17 +1392,26 @@ def criterion_texts(doc):
     return {code(m.group(1)): m.group(2) for m in matches if m}
 
 
-def command_problems(record, doc):
-    """A command criterion proven with something else, such as the test that runs the command."""
+def wrong_form(root, kind, proof):
+    """What is wrong with the form of the proof, or None. A cited file that is not there is told apart."""
+    wrong = form_problem(root, kind, proof) if kind in proof_types() else None
+    cited = cited_file(proof)
+    return None if wrong and cited and kind != "command" and not (root / cited.lstrip("/")).exists() else wrong
+
+
+def form_problems(root, record, doc):
+    """The proofs of a record being checked or delivered whose form verify refuses."""
     problems = []
     for name, text in criterion_texts(doc).items():
         number, proof = record.proofs.get(name, (None, ""))
-        if proof_type(text) == "command" and proof and not PENDING.match(proof):
-            wrong = form_problem(None, "command", proof)
+        kind = proof_type(text)
+        if proof and not PENDING.match(proof):
+            wrong = wrong_form(root, kind, proof)
             if wrong:
                 problems.append({"file": record.name, "line": number,
-                                 "message": f"{name} is [command], and such a proof {wrong}.",
-                                 "fix": "Write 'command <what ran> -> <result>'."})
+                                 "message": f"{name} is [{kind}], and such a proof {wrong}.",
+                                 "fix": "Write 'command <what ran> -> <result>'." if kind == "command"
+                                        else "Prove it as the type asks."})
     return problems
 
 
@@ -1435,9 +1444,8 @@ def criteria_of(root, folder):
         if PENDING.match(proof):
             add(f"{criterion} is PENDING.", "It has no proof.")
             continue
-        wrong = form_problem(root, kind, proof) if kind in proof_types() else None
-        cited = cited_file(proof)
-        if wrong and not (cited and kind != "command" and not (root / cited.lstrip("/")).exists()):
+        wrong = wrong_form(root, kind, proof)
+        if wrong:
             add(f"{criterion} is [{kind}], and such a proof {wrong}.", "Prove it as the type asks.")
         for path, test, at in cited_tests(root, kind, proof):
             if at:
@@ -1713,7 +1721,7 @@ def check(root, target):
         elif path.name == "proofs.md":
             doc, criteria = parse_spec(root, path.parent / "spec.md")
             record, pending = parse_proofs(root, path, criteria)
-            problems = record.problems + command_problems(record, doc)
+            problems = record.problems + form_problems(root, record, doc)
         elif path.parent.name == "backlog":
             problems = check_backlog(root, path)
         elif is_document(root, path):
@@ -1728,7 +1736,7 @@ def check(root, target):
         problems, files = list(doc.problems), [doc.name]
         if (folder / "proofs.md").is_file():
             record, pending = parse_proofs(root, folder / "proofs.md", criteria)
-            problems += record.problems + command_problems(record, doc)
+            problems += record.problems + form_problems(root, record, doc)
             files.append(record.name)
         else:
             pending = list(criteria)
@@ -1772,7 +1780,7 @@ def check_before_commit(root, item_id, files):
             problems += record.problems
             pending += left
             if folder in records:  # other records, older ones included, stop nothing
-                problems += command_problems(record, doc)
+                problems += form_problems(root, record, doc)
                 for name, text in criterion_texts(doc).items():
                     number, proof = record.proofs.get(name, (None, ""))
                     problems += [{"file": record.name, "line": number, **missing_test(name, path, test)}

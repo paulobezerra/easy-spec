@@ -134,7 +134,7 @@ def read_log(text, cli):
     """What the CLI's entry can read from its log: actions in order, answer, error and summary."""
     log = {"actions": [], "answer": "", "error": "", "summary": [],
            "reads": sorted({r["kind"] for r in cli.get("actions", [])} | ({"answer"} if "answer" in cli else set())
-                           | ({"agent"} if "parent" in cli else set()))}
+                           | ({"agent"} if "parent" in cli else set()) | set(cli.get("absent", [])))}
     for line in text.splitlines():
         if not line.startswith("{"):
             continue

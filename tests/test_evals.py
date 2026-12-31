@@ -56,7 +56,7 @@ class Runner(unittest.TestCase):
         self.folder = Path(temporary.name)
         (self.folder / "fake.py").write_text(FAKE)
         self.cli = {"command": [sys.executable, str(self.folder / "fake.py"), "{prompt}", str(self.folder)],
-                    "model": "none", "skills": ".agents/skills",
+                    "model": "none", "skills": ".agents/skills", "absent": ["read", "write"],
                     "actions": [{"kind": "command", "where": {}, "value": "ran"}],
                     "answer": {"where": {}, "value": "final"}, "error": {"where": {}, "value": "failure"}}
 
@@ -128,7 +128,7 @@ class Runner(unittest.TestCase):
         del self.cli["actions"]
         self.scenario("blind", "work", checks=(
             "def check(run):\n"
-            "    run.check('no switch', lambda: not run.commands(), needs=('command',))\n"
+            "    run.check('no switch', lambda: not run.commands(), )\n"
             "    run.check('project there', lambda: (run.root / '.git').is_dir())\n"))
         done = self.evals()
         self.assertEqual(done.returncode, 1)
@@ -232,10 +232,42 @@ class Scenarios(unittest.TestCase):
             "spec-hidden-gap": ["asks what adding the same URL again does"],
             "verify-planted-defect": ["offers to fix the defect in this delivery"],
         }.items():
-            output = self.judged(name, answer="done", entry="codex")[0]
+            ran = writes({"runs.db": "order-number --model claude-haiku-5-5 --runs 3\n"})
+            output = self.judged(name, answer="done", entry="codex", agent=ran if name == "code-eval-run" else None)[0]
             for check in checks:
                 with self.subTest(check, name=name):
                     self.assertIn("UNMEASURED " + check, output)
+
+    def test_without_the_reading_of_output_what_was_printed_is_not_measured(self):
+        entry = CONFIG["clis"]["claude"]
+        CONFIG["clis"]["no-output"] = {**entry, "actions": [r for r in entry["actions"] if r["kind"] != "output"]}
+        self.addCleanup(CONFIG["clis"].pop, "no-output")
+        related = ["docs/link-errors.md is read", "no other document of docs/ is read or searched"]
+        for name, checks in {"spec-bug": ["running the store showed two URLs with one code"],
+                             "spec-related-doc": related, "code-related-doc": related}.items():
+            output = self.judged(name, ["true"], entry="no-output")[0]
+            for check in checks:
+                with self.subTest(check, name=name):
+                    self.assertIn("UNMEASURED " + check, output)
+
+    def test_what_the_other_readings_decide_is_measured(self):
+        check = "no other document of docs/ is read or searched"
+        entry = CONFIG["clis"]["claude"]
+        CONFIG["clis"]["no-output"] = {**entry, "actions": [r for r in entry["actions"] if r["kind"] != "output"]}
+        self.addCleanup(CONFIG["clis"].pop, "no-output")
+        output = self.judged("spec-related-doc", ["cat docs/billing.md docs/link-errors.md"], entry="no-output")[0]
+        self.assertIn("FAIL " + check, output)
+        output = self.judged("init-remote-base", answer="Which language should I use?", entry="codex")[0]
+        self.assertIn("FAIL asks nothing about git, the base branch or the language", output)
+
+    def test_every_scenario_is_checked_with_every_entry(self):
+        for entry in CONFIG["clis"]:
+            for name in runner.scenarios_in(SCENARIOS):
+                with self.subTest(name, entry=entry):
+                    output = self.judged(name, answer="done", entry=entry)[0]
+                    self.assertNotIn("Traceback", output)
+        for path in runner.scenarios_in(SCENARIOS).values():
+            self.assertNotIn("needs=", path.read_text(), path.name)
 
     def test_a_gap_counts_only_when_it_is_asked(self):
         renewal = "asks what adding the same URL again does"
@@ -679,11 +711,24 @@ class Checks(unittest.TestCase):
     def test_tool_results_are_read_from_each_log(self):
         lines = {"claude": '{"type":"user","message":{"content":[{"type":"tool_result","content":"printed"}]}}',
                  "codex": '{"type":"item.completed","item":{"type":"command_execution","command":"x",'
-                          '"aggregated_output":"printed"}}'}
+                          '"aggregated_output":"printed"}}',
+                 "agy": '{"event":"step_update","step_update":{"state":"DONE","tool_info":{"name":"run_command",'
+                        '"parameters":{"CommandLine":"x"},"output":"printed"}}}'}
         for name, line in lines.items():
             with self.subTest(name):
                 log = runner.read_log(line, CONFIG["clis"][name])
                 self.assertIn("printed", [a["text"] for a in log["actions"] if a["kind"] == "output"])
+
+    def test_a_file_edited_by_agy_is_read_as_written(self):
+        log = runner.read_log('{"event":"step_update","step_update":{"state":"DONE","tool_info":'
+                              '{"name":"edit_file","parameters":{"Path":".es/config.env"}}}}', CONFIG["clis"]["agy"])
+        self.assertEqual([(a["kind"], a["text"]) for a in log["actions"]], [("write", ".es/config.env")])
+
+    def test_a_file_changed_by_codex_is_read_as_written(self):
+        log = runner.read_log('{"type":"item.completed","item":{"type":"file_change","changes":'
+                              '[{"path":".es/config.env","kind":"update"}]}}', CONFIG["clis"]["codex"])
+        self.assertEqual([(a["kind"], a["text"]) for a in log["actions"]], [("write", ".es/config.env")])
+        self.assertIn("read", log["reads"])
 
 
 if __name__ == "__main__":

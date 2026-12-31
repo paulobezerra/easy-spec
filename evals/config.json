@@ -32,9 +32,11 @@
    "model": "gpt-6-luna",
    "skills": ".agents/skills",
    "mark": "$",
+   "absent": ["read"],
    "actions": [
     {"kind": "command", "where": {"type": "item.completed", "item.type": "command_execution"}, "value": "item.command"},
-    {"kind": "output", "where": {"type": "item.completed", "item.type": "command_execution"}, "value": "item.aggregated_output"}
+    {"kind": "output", "where": {"type": "item.completed", "item.type": "command_execution"}, "value": "item.aggregated_output"},
+    {"kind": "write", "each": "item.changes", "value": "path"}
    ],
    "answer": {"where": {"type": "item.completed", "item.type": "agent_message"}, "value": "item.text"},
    "error": {"where": {"type": "turn.failed"}, "value": "error.message"},
@@ -49,7 +51,9 @@
    "actions": [
     {"kind": "command", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "run_command"}, "value": "step_update.tool_info.parameters.CommandLine"},
     {"kind": "read", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "read_file"}, "value": "step_update.tool_info.parameters.Path"},
-    {"kind": "write", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "write_file"}, "value": "step_update.tool_info.parameters.Path"}
+    {"kind": "write", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "write_file"}, "value": "step_update.tool_info.parameters.Path"},
+    {"kind": "write", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "edit_file"}, "value": "step_update.tool_info.parameters.Path"},
+    {"kind": "output", "where": {"event": "step_update", "step_update.state": "DONE"}, "value": "step_update.tool_info.output"}
    ],
    "answer": {"where": {"event": "result"}, "value": "result.response"},
    "summary": {"where": {"event": "result"}, "fields": ["result"]}

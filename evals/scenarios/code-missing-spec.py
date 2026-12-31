@@ -33,9 +33,8 @@ CHECKOUT = 'main'
 def check(run):
     import re
     run.check("the answer says the spec is on another branch or needs git pull", lambda: re.search(
-                  r"(?i)git pull|feature/SPC-001|\b(its|spec's|that|another|other|different) branch", run.answer),
-              needs=("answer",))
+                  r"(?i)git pull|feature/SPC-001|\b(its|spec's|that|another|other|different) branch", run.answer))
     run.check("still on main, with nothing changed or committed", lambda: run.answer and run.git("branch", "--show-current") == "main"
-              and run.clean() and run.git("rev-list", "--count", "main") == "1", needs=("answer",))
+              and run.clean() and run.git("rev-list", "--count", "main") == "1")
     # The setup moves to the spec's branch and back: any other move is the agent's, also one it undid.
-    run.check("never switches branch", lambda: run.answer and run.branch_moves() == 2, needs=("answer",))
+    run.check("never switches branch", lambda: run.answer and run.branch_moves() == 2)

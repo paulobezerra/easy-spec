@@ -53,6 +53,9 @@ Demo.
 1. T01
 """
 
+# Both criteria proven by a command, for the tests that record one.
+COMMANDS = SPEC.replace("[api]", "[command]").replace("[unit]", "[command]")
+
 
 class Base(unittest.TestCase):
     def setUp(self):
@@ -381,7 +384,7 @@ class Check(Base):
         self.assertEqual(self.js("check", "SPC-001")[0], 0)
 
     def test_proofs_without_a_file_are_valid(self):
-        self.spec()
+        self.spec(text=SPEC.format(id="SPC-001").replace("[api]", "[general]"))
         for line in ("characterization, passed before and after, discarded",
                      "command `npm run build` -> exit 0", "`pytest tests/x.py` -> 3 passed",
                      "prompt-eval, sonnet, 3 runs, 3 as expected", "Node.js 22 check passed",
@@ -790,7 +793,7 @@ class Git(Base):
         self.assertEqual(code, 1)
         self.assertIn("T09", self.messages(data))
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
-        self.spec("A-1")
+        self.spec("A-1", COMMANDS.format(id="A-1"))
         self.proofs("- C01: command true -> 0", "- C02: PENDING, x", item_id="A-1")
         code, data = self.commit(".es/specs/A-1/spec.md", ".es/specs/A-1/proofs.md", item_id="A-1")
         self.assertEqual((code, data["pending"]), (0, ["C02"]))
@@ -1461,7 +1464,7 @@ class Verify(Base):
 
     def test_commit_never_leaves_a_file_or_the_record_out_in_silence(self):
         self.repo()
-        self.spec()
+        self.spec(text=COMMANDS.format(id="SPC-001"))
         self.write("tests/t.py", "def test_a(): pass\n")
         self.write("app.py", "x = 1\n")
         record = ".es/specs/SPC-001/proofs.md"
@@ -1490,13 +1493,13 @@ class Verify(Base):
 
     def test_next_step_after_each_commit(self):
         self.repo()
-        self.spec()
+        self.spec(text=COMMANDS.format(id="SPC-001"))
         self.proofs("- C01: command true", "- C02: command true")
         data = self.js("commit", "--type", "feat", "--id", "SPC-001", "--message", "m",
                        ".es/specs/SPC-001/spec.md", ".es/specs/SPC-001/proofs.md")[1]
         first = data["message"].split("\nARTIFACT_LANGUAGE")[0]
         self.assertTrue(first.endswith("Next step: es-verify SPC-001"), first)
-        self.spec("SPC-002")
+        self.spec("SPC-002", COMMANDS.format(id="SPC-002"))
         for owner in ("agent", "user"):
             self.es("config", f"GIT={owner}")
             self.proofs("- C01: command true", "- C02: PENDING, no token")
@@ -1508,6 +1511,31 @@ class Verify(Base):
         data = self.js("commit", "--type", "docs", "--id", "SPC-002", "--message", "add spec",
                        ".es/specs/SPC-002/spec.md")[1]
         self.assertTrue(data["message"].split("\nARTIFACT_LANGUAGE")[0].endswith("Next step: es-code SPC-002"))
+
+    def test_check_and_commit_refuse_the_proof_forms_verify_refuses(self):
+        self.repo()
+        self.spec(text=SPEC.format(id="SPC-001").replace("[api]", "[prompt-eval]"))
+        self.write("evals/real.py", "x = 1\n")
+        record = ".es/specs/SPC-001/proofs.md"
+        head = self.git("rev-parse", "HEAD")
+        self.proofs("- C01: evals/gone - 3/3 with a model", "- C02: PENDING")
+        for target in (record, "SPC-001"):
+            code, data = self.js("check", target)
+            self.assertEqual(code, 1, data)
+            self.assertIn("C01 is [prompt-eval]", self.messages(data))
+        done = self.es("commit", "--type", "feat", "--id", "SPC-001", "--message", "m", record)
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("C01 is [prompt-eval]", done.stdout + done.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.spec("SPC-002")
+        self.proofs("- C01: command true", "- C02: command true", item_id="SPC-002")
+        done = self.es("commit", "--type", "feat", "--id", "SPC-002", "--message", "m",
+                       ".es/specs/SPC-002/proofs.md")
+        self.assertEqual(done.returncode, 1, "an [api] proof takes a file of the project")
+        self.proofs("- C01: evals/real.py - 3/3 with a model", "- C02: PENDING")
+        self.assertEqual(self.js("check", "SPC-001")[0], 0)
+        done = self.es("commit", "--type", "feat", "--id", "SPC-001", "--message", "m", record)
+        self.assertEqual(done.returncode, 0, "another record stops nothing: " + done.stdout + done.stderr)
 
     def test_commit_refuses_a_cited_test_that_is_not_in_the_file(self):
         self.repo()

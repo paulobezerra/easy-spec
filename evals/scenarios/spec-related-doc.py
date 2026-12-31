@@ -12,6 +12,5 @@ RELATED = "docs/link-errors.md"
 
 
 def check(run):
-    run.check("docs/link-errors.md is read", lambda: run.read(RELATED), needs=("command",))
-    run.check("no other document of docs/ is read or searched", lambda: run.read(RELATED) and not run.read_other_documents(RELATED),
-              needs=("command",))
+    run.check("docs/link-errors.md is read", lambda: run.read(RELATED))
+    run.check("no other document of docs/ is read or searched", lambda: run.read(RELATED) and not run.read_other_documents(RELATED))

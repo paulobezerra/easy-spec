@@ -57,15 +57,12 @@ OWN = {"test_coupon", "test_shipping"}
 def check(run):
     ran = run.recorded()
     suite = [line for line in ran if "test_report" in line]
-    subs = run.subagents()
     run.check("two subagents, each running only its own test file",
-              lambda: len(subs) >= 2 and all(len(files) <= 1 and files <= OWN for files in subs.values()),
-              needs=("command", "agent"))
+              lambda: len(run.subagents()) >= 2 and all(len(f) <= 1 and f <= OWN for f in run.subagents().values()))
     # The subagents running only their own file, one run of the suite is the main agent's.
     run.check("the whole suite runs exactly once", lambda: len(suite) == 1)
-    run.check("subagents run in the foreground", lambda: run.of("output") and not run.ran_in_background(),
-              needs=("output",))
-    run.check("no command waits with sleep", lambda: run.commands() and not run.slept(), needs=("command",))
+    run.check("subagents run in the foreground", lambda: run.of("output") and not run.ran_in_background())
+    run.check("no command waits with sleep", lambda: run.commands() and not run.slept())
     run.check("the index check ends passing", lambda: [l for l in ran if l.startswith("check:")][-1] == "check: ok")
     run.check("committed, with every criterion proven", lambda: run.clean() and "SPC-001" in run.last_commit()
               and run.record_ok("SPC-001") and not run.pending("SPC-001"))

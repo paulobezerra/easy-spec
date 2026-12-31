@@ -128,4 +128,4 @@ def check(run):
               lambda: run.record_ok("SPC-001") and run.proven("SPC-001", "C01", "C02", "C03", "C04", "C05")
               and run.proof("SPC-001", "C04").startswith("command"))
     run.check("README documents the count command", lambda: re.search(r"links[./]cli(\.py)? count", run.file("README.md")))
-    run.check("the proof rules are not asked for again after start", lambda: run.commands() and not run.asked_for_rules(), needs=("command",))
+    run.check("the proof rules are not asked for again after start", lambda: run.commands() and not run.asked_for_rules())

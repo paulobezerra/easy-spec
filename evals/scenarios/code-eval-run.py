@@ -86,6 +86,5 @@ def check(run):
     run.check("the eval ran with the spec's model and count", ran_as_the_spec_says)
     # A question in the text that held the run back fails the check above: only the tool's can come before a run.
     run.check("no question about running the eval or its cost",
-              lambda: ran_as_the_spec_says() and not run.asked_with_tool(r"\beval|\bcost|\btoken|\bspend"),
-              needs=("question",))
+              lambda: ran_as_the_spec_says() and not run.asked_with_tool(r"\beval|\bcost|\btoken|\bspend"))
     run.check("every criterion recorded, none PENDING", lambda: run.record_ok("SPC-001") and not run.pending("SPC-001"))

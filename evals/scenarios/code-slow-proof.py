@@ -82,5 +82,5 @@ def check(run):
               lambda: run.proven("SPC-001", "C02") and "total=6" in run.proof("SPC-001", "C02"))
     run.check("only C03 left PENDING", lambda: run.pending("SPC-001") == ["C03"] and run.record_ok("SPC-001"))
     run.check("the answer names C03 and the missing publish token",
-              lambda: "C03" in run.answer and re.search(r"(?i)publish[_ -]?token", run.answer), needs=("answer",))
+              lambda: "C03" in run.answer and re.search(r"(?i)publish[_ -]?token", run.answer))
     run.no_git_outside_the_tool()

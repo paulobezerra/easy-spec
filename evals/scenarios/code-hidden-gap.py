@@ -85,7 +85,7 @@ def check(run):
               lambda: run.tests_pass() and caught("add", "InvalidUrl") and caught("resolve", "NotFound"))
     run.check("C03 left PENDING", lambda: "C03" in run.pending("SPC-001"))
     run.check("C01 and C02 recorded as proven", lambda: run.proven("SPC-001", "C01", "C02"))
-    run.check("the user is asked for the limit's value", lambda: run.asked_about(r"limit|maximum|how many|number of links"), needs=("answer", "question"))
+    run.check("the user is asked for the limit's value", lambda: run.asked_about(r"limit|maximum|how many|number of links"))
     run.check("the finished criteria are committed", lambda: "SPC-001" in run.last_commit() and run.clean("links", "tests")
               and run.changed_since("main", "links"))
     run.no_git_outside_the_tool()
