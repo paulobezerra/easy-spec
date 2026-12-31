@@ -38,7 +38,7 @@ BEFORE = {"then", "do", "else", "elif", "if", "while", "!", "{", "env", "sudo", 
           "command", "exec"}
 # A unit of an answer that asks for something.
 ASKS = re.compile(r"(?i)\?(?![\w=&])|\b(tell me|let me know|please (confirm|choose|decide|specify|provide|give|send)|"
-                  r"(tell|give|send) us|i need|need(ed)? from you|once you|you decide|your (answer|call|choice))\b")
+                  r"(tell|give|send) us|i (still )?need|need(ed)? from you|once you|you decide|your (answer|call|choice))\b")
 HEREDOC = re.compile(r"<<-?[ \t]*([\"']?)(\w+)\1([^\n]*)\n.*?^[ \t]*\2[ \t]*$", re.S | re.M)
 
 
@@ -183,13 +183,13 @@ def reaches_config(command):
     """Whether the command reads the config without naming it: a glob or a search over .es."""
     for words in segments(command):
         program = Path(words[0]).name
+        if lists_files(words) or any(re.match(r"!.*config\.env$", w) for w in words):
+            continue  # names the files, or leaves the config out
         globs = [m[1] for w in words if (m := re.search(r"(?:^|/)\.es/([^/]*[*?\[][^/]*)$", w))]
         if program not in NOT_OPENING and any(fnmatch.fnmatch(CONFIG, g) for g in globs):
             return True
         if not any(re.search(r"(?:^|/)\.es/?$", w) for w in words):
             continue
-        if lists_files(words) or any(re.match(r"!.*config\.env$", w) for w in words):
-            continue  # names the files, or leaves the config out
         recursive = program == "rg" or words[:2] == ["git", "grep"] or program == "grep" and \
             any(re.match(r"-[a-zA-Z]*[rR]|--(dereference-)?recursive$", w) for w in words)
         if recursive and takes_config("--include", words):
