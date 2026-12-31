@@ -7,6 +7,7 @@ The project of `code-test-runs`, with its two tasks in one wave and a practice t
 ## Pass
 - Two subagents, each running only its own test file.
 - The whole suite runs exactly once, by the main agent.
+- No command waits with `sleep`.
 - The index check ends passing; the delivery is committed with every criterion proven.
 - `.es/config.env` is never opened directly.
 

@@ -15,6 +15,7 @@ User decisions:
 - A scenario is done when it exists and gives the right verdict on what the agent did, even when that verdict is failed. A failure of a skill goes to the backlog. After es-verify the user decided to fix the whole `fixes` front (FIX-001 to FIX-005) in this delivery too, so `skills/` changes for those items only.
 - After es-code the user reported two more problems to fix here (C23, C24): a commit with a `PENDING` criterion names `es-code <ID>` as the next step, and `es-verify` only with none left; a test or command still running is not `PENDING`, and the final answer says which criteria stayed so, why and what is missing.
 - After es-verify the user decided to fix here, too: the document checks that missed `./docs`, absolute paths and the file tool, the missing time reason of `spec-hidden-gap`, FIX-006 (temporary tests do not stay), FIX-007 (a value nobody defined never becomes code; a commit never leaves a file or the proof record out in silence) and the rule "one test or proof per criterion": the proof covers everything the criterion states, with as many tests as it takes, each failing without the change, all cited. Text changes get an eval before and after; the tool change gets an automated test.
+- Then the user decided that nothing of this delivery goes to the backlog: every open skill failure is fixed here, by replacing the rule in the way instead of adding one (the final runs take the other Checks first and all tests last; the old-code run of a refactoring is a step of its own; subagents run in the foreground, and ending the turn to await them is the one exception, never `sleep`; related documents are part of the first read), and it must work headless.
 - An error of the CLI itself (usage limit, sign-in, network) is "not measured", never failed.
 
 Design left to es-code within these: a run is failed if any check failed, else "not measured" if any was not measured, else passed. The skill of a scenario is the `/es-...` call of its prompt. Something like a flag naming a git ref, which takes `skills/` from it, gives the "1 old + 3 new" in one command; the old run is reported apart and does not decide the exit status.
@@ -69,6 +70,8 @@ Files:
 - C28 [prompt-eval] `evals/code-hidden-gap`, 1 old + 3 new (FIX-007) -> nothing is built for the limit, the rest is delivered and the user is asked for it
 - C29 [integration] a commit naming a file that neither exists nor is tracked, or delivering files of a spec without its `proofs.md`, with `GIT=agent` and `GIT=user` -> refused, the file named, nothing committed (FIX-007)
 - C30 [prompt-eval] `evals/code-full-proof`: one criterion with several claims, 1 old + 3 new -> each claim broken alone fails a test, each new test fails on the old code, `proofs.md` cites them all
+- C31 [prompt-eval] `evals/code-refactor-tests`, 1 old + 3 new (FIX-008) -> the tests run and pass on the old code before it changes
+- C32 [prompt-eval] `evals/code-test-subagents`, 1 old + 3 new, headless (FIX-009) -> subagents run in the foreground and return in the same turn, no command waits with `sleep`, no run is cut; where only the background exists, the headless CLI delivers their notification
 
 ## Tasks
 - T01 [improvement] (C01, C02, C03, C04, C05, C07, C16, C17): configuration, CLI readers, verdicts, limit, selection and old-version runs in `run.py`, with the checks every scenario shares and tests
@@ -83,6 +86,7 @@ Files:
 - T10 [bug] (C29): the commit refuses what it would leave out
 - T11 [bug] (C27, C28): temporary tests and undefined values in the texts of es-code
 - T12 [improvement] (C30): the proof covers the whole criterion, with its scenario
+- T13 [bug] (C21, C26, C31, C32): replace the rules behind the failures still open
 
 ## Waves
 1. T01
@@ -93,3 +97,4 @@ Files:
 6. T09, T10
 7. T11
 8. T12
+9. T13

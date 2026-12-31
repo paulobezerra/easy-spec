@@ -304,7 +304,7 @@ class TaskTypes(Base):
 
     def test_refactor_gets_characterization(self):
         self.start("- T01 [refactor] (C01, C02): a", "1. T01")
-        self.assertIn("They pass before and after.", self.shown())
+        self.assertIn("see them pass: a step of its own, ended before the code changes.", self.shown())
 
     def test_task_without_type_is_general(self):
         code, data = self.start("- T01 (C01): fix a[0]\n- T02 (C02) [no-code]: b", "1. T01, T02")
@@ -1594,8 +1594,8 @@ class Documents(Base):
             self.assertEqual(shown.count(f"docs/{name}.md \u2014 About {name}\n"), 1, shown)
         self.assertNotIn("docs/other.md", shown)
         self.assertNotIn("docs/none.md", shown)
-        self.assertIn("Together with the spec's files, open each document below whose title names what the "
-                      "spec changes, and no other",
+        self.assertIn("together with the spec's files and before any code, each document below whose title "
+                      "names what the spec changes, and no other",
                       shown)
 
     def test_start_without_related_documents_prints_nothing_about_them(self):

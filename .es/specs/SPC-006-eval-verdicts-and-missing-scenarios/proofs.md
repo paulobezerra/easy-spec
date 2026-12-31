@@ -14,19 +14,21 @@
 - C12: evals/verify-no-defect - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> passed, matching docs/discount.md and the log
 - C13: evals/init-remote-base - command python3 evals/run.py es-spec init-remote-base --ref HEAD (claude-haiku-5-5, 3 runs, 2026-12-30, after the check was made to read the written base first) -> 3/3 passed; the 1-run failure before was `cat .es/config.env` (FIX-001)
 - C14: evals/backlog-nothing-lost - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> passed, matching the backlog file
-- C15: evals/ - first round, 16 scenarios in one call: all ended passed or failed; times over 30 s explained in scenario.md; every failure of a skill has an item in .es/backlog/fixes.md (open now: FIX-004, FIX-008, FIX-009)
+- C15: evals/ - first round, 16 scenarios in one call: all ended passed or failed; times over 30 s explained in scenario.md; the skill failures had items in .es/backlog/fixes.md and all were then fixed in this delivery
 - C16: command git diff origin/main --stat -- benchmarks; grep -niE 'claude|codex|agy' evals/run.py -> both print nothing
 - C17: tests/test_evals.py - test_an_error_of_the_cli_is_not_measured
 - C18: evals/spec-one-line, evals/spec-hidden-gap, evals/spec-related-doc, evals/init-remote-base - 12 runs with claude-haiku-5-5, none opened .es/config.env (before: each of the four opened it in the first 2026-12-30 run); run again with 3 runs each after the check also caught searches and globs over .es/: 12/12 passed it
 - C19: evals/spec-hidden-gap - 3/3 asked before writing any spec, claude-haiku-5-5 (old texts, 1 run: wrote it first). The scenario's stricter verdict passed 1 of 3: one run did not ask about adding a URL again, another decided the accepted URLs and said so
 - C20: evals/spec-related-doc - 3/3 opened only docs/link-errors.md, claude-haiku-5-5 (old text, 1 run: opened another; the set before the last wording change passed 2 of 3)
-- C21: PENDING, held 3/3 on 2026-12-30 but not with the current texts (claude-haiku-5-5, 2026-12-31): of the completed code-test-subagents runs, 1 of 3 in the first round and 1 of 2 in the last one ran the suite again after the failed check (FIX-004)
+- C21: evals/code-test-subagents - claude-haiku-5-5, 2026-12-31, final text: 3/3 ran the whole suite exactly once (old text 1 run also did; earlier rounds repeated it)
 - C22: tests/test_es.py - test_a_command_criterion_takes_the_command_and_not_a_test
 - C23: tests/test_es.py - test_next_step_after_each_commit
-- C24: evals/code-slow-proof - 3/3 waited for the 90 s command, recorded it and left only C03 PENDING, named with the missing token, claude-haiku-5-5 (old texts, 1 run: also passed, so the scenario guards the behavior but does not reproduce the failure)
+- C24: evals/code-slow-proof - claude-haiku-5-5, 2026-12-31, after the check stopped reading a file the agent may delete: 3/3 waited for the 90 s command, recorded it and left only C03 PENDING (old text, 1 run: also passed, so it does not reproduce the failure)
 - C25: tests/test_evals.py - test_reading_the_documents_folder_in_any_form_fails
-- C26: PENDING, spec-related-doc passed 3/3 (claude-haiku-5-5, 2026-12-31) and no code-related-doc run opened an unrelated document, but 1 of 3 code-related-doc runs opened no document at all
+- C26: evals/spec-related-doc, evals/code-related-doc - claude-haiku-5-5, 2026-12-31: 3/3 each opened only docs/link-errors.md
 - C27: evals/code-refactor-tests - claude-haiku-5-5, 2026-12-31, 3 runs with the final text: no temporary test stayed (first text: 1 of 3 left one; the 1 old-text run left none, so it does not reproduce the failure)
 - C28: evals/code-hidden-gap - claude-haiku-5-5, 2026-12-31: old text 1 run failed; new 3/3 in each of two rounds built nothing for the limit, delivered the rest and asked for it
 - C29: tests/test_es.py - test_commit_never_leaves_a_file_or_the_record_out_in_silence, test_commit_takes_only_the_named_files
 - C30: evals/code-full-proof - claude-haiku-5-5, 2026-12-31: new 3/3 (last round re-judged after the check was corrected for a test of the exception's kind); the 1 old-text run also passed, so it guards the behavior but does not reproduce the failure
+- C31: evals/code-refactor-tests - claude-haiku-5-5, 2026-12-31: 3/3 ran the tests on the old code before changing it (old text 1 run also did; earlier rounds failed 1 of 3)
+- C32: evals/code-test-subagents - claude-haiku-5-5, 2026-12-31, claude -p: 3/3 with every subagent in the foreground, no sleep, no cut; a headless probe with a background subagent ended its turn, got the notification and answered its output

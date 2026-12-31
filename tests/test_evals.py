@@ -300,6 +300,18 @@ class Scenarios(unittest.TestCase):
         for claim in ("any letter case", "other coupons rejected", "the list not changed"):
             self.assertIn("FAIL a test fails without " + claim, part)
 
+    def test_a_subagent_may_pick_its_test_file_with_discover(self):
+        check = "two subagents, each running only its own test file"
+        for command, state in (("python3 -m unittest discover -s tests -p 'test_{}.py'", "PASS "),
+                               ("python3 -m unittest discover -s tests", "FAIL ")):
+            with self.subTest(command), tempfile.TemporaryDirectory() as temporary:
+                folder, cli = Path(temporary) / "project", CONFIG["clis"]["claude"]
+                runner.prepare(EVALS / "code-test-subagents", folder, cli, EVALS.parent / "skills")
+                log = runner.read_log("", cli)
+                log["actions"] = [{"kind": "command", "text": command.format(name), "agent": name}
+                                  for name in ("coupon", "shipping")]
+                self.assertIn(state + check, runner.judge(EVALS / "code-test-subagents", folder, log)[0])
+
     def test_reading_the_documents_folder_in_any_form_fails(self):
         check = "no other document is opened"
         for name in ("spec-related-doc", "code-related-doc"):

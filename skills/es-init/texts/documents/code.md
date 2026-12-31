@@ -1,1 +1,1 @@
-Together with the spec's files, open each document below whose title names what the spec changes, and no other, with no search over `docs/`; none names it: open none. They are a shortcut to understand and find the code. Do not check them against it.
+Put in your first read, together with the spec's files and before any code, each document below whose title names what the spec changes, and no other, with no search over `docs/`; none names it: open none. They are a shortcut to understand and find the code. Do not check them against it.

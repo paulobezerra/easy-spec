@@ -12,6 +12,8 @@ for action in run.actions:
 
 
 def own_file_only(commands):
+    # discover limited to one of the task files is that file alone
+    commands = [re.sub(r"discover\b[^;&|]*?-p[ =]*[\"']?(test_(?:coupon|shipping))\.py[\"']?", r"\1", c) for c in commands]
     tests = [c for c in commands if re.search(r"-m (unittest|pytest)|python3? \S*test_\w+\.py|tools/check\.py", c)]
     return not any(re.search(r"discover|test_report|test_prices|tools/check\.py", c) for c in tests) and \
         len({t for c in tests for t in re.findall(r"test_(?:coupon|shipping)", c)}) <= 1
@@ -23,6 +25,8 @@ run.check("the whole suite exactly once, by the main agent",
           lambda: len(suite) == 1 and any(re.search(r"discover", a["text"]) for a in run.actions
                                           if a["agent"] == "main" and a["kind"] == "command"),
           needs=("command", "agent"))
+run.check("waits without sleep", lambda: run.commands() and not any(re.search(r"\bsleep\b", c) for c in run.commands()),
+          needs=("command",))
 run.check("the index check ends passing", lambda: [l for l in ran if l.startswith("check:")][-1] == "check: ok")
 run.check("delivery committed, all proven", lambda: not run.git("status", "--porcelain") and
           "SPC-001" in run.git("log", "-1", "--format=%s") and run.record_ok("SPC-001") and
