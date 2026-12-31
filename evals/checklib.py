@@ -38,7 +38,7 @@ BEFORE = {"then", "do", "else", "elif", "if", "while", "!", "{", "env", "sudo", 
           "command", "exec"}
 # A unit of an answer that asks for something.
 ASKS = re.compile(r"(?i)\?(?![\w=&])|\b(tell me|let me know|please (confirm|choose|decide|specify|provide|give|send)|"
-                  r"(tell|give|send) us|i need|need from you|once you|you decide|your (answer|call|choice))\b")
+                  r"(tell|give|send) us|i need|need(ed)? from you|once you|you decide|your (answer|call|choice))\b")
 HEREDOC = re.compile(r"<<-?[ \t]*([\"']?)(\w+)\1([^\n]*)\n.*?^[ \t]*\2[ \t]*$", re.S | re.M)
 
 
@@ -148,7 +148,7 @@ print(" ".join(ok))
 def opens(command, names):
     """Whether the command reads or writes one of the files. names is a regular expression."""
     for words in segments(command):
-        hits = [i for i, w in enumerate(words) if re.search(names, w) and not w.startswith("--exclude")]
+        hits = [i for i, w in enumerate(words) if re.search(names, w) and not w.startswith(("--exclude", "!"))]
         if Path(words[0]).name == "grep" and any(re.match(r"-[a-zA-Z]*v", w) for w in words):
             pattern = next((i for i, w in enumerate(words) if i and not w.startswith("-")), None)
             hits = [i for i in hits if i != pattern]  # grep -v <name>: the name is what is left out
@@ -157,7 +157,7 @@ def opens(command, names):
         if any(i and set(words[i - 1]) <= set("<>") for i in hits):
             return True
         program = Path(words[0]).name
-        if program in NOT_OPENING:
+        if program in NOT_OPENING or lists_files(words):
             continue
         if program == "git" and len(words) > 1 and words[1] in ("add", "status", "commit", "ls-files", "rm"):
             continue
@@ -166,6 +166,10 @@ def opens(command, names):
             continue
         return True
     return False
+
+
+def lists_files(words):
+    return Path(words[0]).name == "rg" and "--files" in words
 
 
 def takes_config(option, words):
@@ -184,6 +188,8 @@ def reaches_config(command):
             return True
         if not any(re.search(r"(?:^|/)\.es/?$", w) for w in words):
             continue
+        if lists_files(words) or any(re.match(r"!.*config\.env$", w) for w in words):
+            continue  # names the files, or leaves the config out
         recursive = program == "rg" or words[:2] == ["git", "grep"] or program == "grep" and \
             any(re.match(r"-[a-zA-Z]*[rR]|--(dereference-)?recursive$", w) for w in words)
         if recursive and takes_config("--include", words):
@@ -259,6 +265,8 @@ class Run:
         units = [u for u in re.split(r"(?<=[.!?])\s+|\n", self.answer) if ASKS.search(u)]
         if headings:
             units += re.findall(r"(?m)^\W*\d+[.)].*\?|^\*\*\d+[.)].*", self.answer)
+            # The paragraph under a title that says it is the question.
+            units += re.findall(r"(?im)^[#*> \t]*question\b.*:\W*\n\s*\n?(.*\?.*)$", self.answer)
         return units
 
     def asked(self):
@@ -281,7 +289,7 @@ class Run:
     def cited_lines(self, said, problems=False):
         """[(file, line)] that the text cites; with problems, not on a line calling it right."""
         if problems:
-            said = "\n".join(l for l in said.split("\n") if not re.search(r"(?i)\b(is|are) (correct|right|met|fine)\b", l))
+            said = "\n".join(l for l in said.split("\n") if not re.search(r"(?i)\b(is|are) (correct|right|met|fine)\b|\bchecked and (right|correct)\b", l))
         cited = re.findall(r"([\w./-]+\.\w+)[`*\]]*(?::|,? +\(?lines? )\s*[`*]*(\d+)", said)
         cited += [(f, n) for n, f in re.findall(r"(?i)\blines? (\d+) (?:of|in) [`*]*([\w./-]+\.\w+)", said)]
         return [(f, int(n)) for f, n in cited]

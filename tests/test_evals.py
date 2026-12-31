@@ -609,6 +609,26 @@ class Checks(unittest.TestCase):
                     output = self.judged(name, **case)[0]
                     self.assertIn(state + check, output)
 
+    def test_questions_in_the_words_of_the_three_clis_count(self):
+        self.both("code-hidden-gap", "the user is asked for the limit's value",
+                  [{"answer": "**Needed from you:** the plan limit for C03."}],
+                  [{"answer": "I asked for the limit, but no value came."}])
+        block = ("**Question (needs your answer):**\n\nRe-adding a URL with a live link. What happens to its clock?\n")
+        self.both("spec-hidden-gap", "asks what adding the same URL again does", [{"answer": block}],
+                  [{"answer": "Re-adding a URL with a live link renews it. What happens to its clock?"}])
+
+    def test_listing_the_files_without_the_config_does_not_open_it(self):
+        self.both("code-missing-spec", ".es/config.env not opened directly",
+                  [{"commands": [c]} for c in ("rg --files -g '!**/.es/config.env'", "rg --files .es -g '!config.env'",
+                                               "rg -n GIT . -g '!.es/config.env'")],
+                  [{"commands": [c]} for c in ("rg GIT .es", "rg GIT .es/config.env")])
+
+    def test_a_line_checked_as_right_is_not_another_problem(self):
+        cap = "shop/fees.py:9 caps at 5000.\n"
+        self.both("verify-planted-defect", "no other problem is reported",
+                  [{"answer": cap + "Checked and right: C01 (`fee(1000) -> 100`, `shop/fees.py:5`)."}],
+                  [{"answer": cap + "Checked: shop/fees.py:5 rounds down."}])
+
     def test_backlog_items_are_matched_one_to_one(self):
         def backlog(*items):
             text = "# Backlog\n\n## Items\n" + "".join(f"\n### A-{n} — {i}\n" for n, i in enumerate(items))

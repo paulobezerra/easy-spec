@@ -29,7 +29,7 @@
    "summary": {"where": {"type": "result"}, "fields": ["num_turns", "duration_ms", "modelUsage"]}
   },
   "codex": {
-   "command": ["codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write", "-m", "{model}", "{prompt}"],
+   "command": ["codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "workspace-write", "--add-dir", ".git", "-m", "{model}", "{prompt}"],
    "model": "gpt-6-luna",
    "skills": ".agents/skills",
    "mark": "$",

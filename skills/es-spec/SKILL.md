@@ -9,7 +9,7 @@ Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` 
 
 `.es/config.env` is the tool's file: never open it, not even while looking around the project (no `cat`, no `grep` over `.es/*`). `python3 <folder>/scripts/es.py config` shows its options.
 
-1. Read `.es/project.md` and the request (a backlog item is in `.es/backlog/`). If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request.
+1. Read `.es/project.md` and the request (a backlog item is in `.es/backlog/`). If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request; with no answer from the user (the tool may give back an empty or skipped one), ask it in your final answer and stop.
 2. Get the rules, naming every type that applies (`new`, `improvement`, `bug`, `refactor`, `no-code`, or `general` when none fits), and follow them:
    `python3 <folder>/scripts/es.py spec bug`
 3. Only after the user answered your questions, create the spec (ID, file and, with `GIT=agent`, branch at once). `--id` for an ID from the source, `--front` for a backlog front, neither otherwise:

@@ -11,7 +11,7 @@ Tool: `python3 <folder>/scripts/es.py`, from the project root, where `<folder>` 
 
 1. Start: it works on the current branch; it checks the spec, creates the proof record and prints both, followed by the order of work for its task types and the rules for its proof types; follow them. Read the project file in the same command:
    `cat .es/project.md; python3 <folder>/scripts/es.py start SPC-001`
-   If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request. If `start` says there is no spec here, pass its message on to the user and stop.
+   If `.es/project.md` is missing, or the tool says to run es-init, ask the user whether you may run es-init now, with your tool for questions with options, if you have one (AskUserQuestion in Claude Code). With a yes, run it and then continue this request; with no answer from the user (the tool may give back an empty or skipped one), ask it in your final answer and stop. If `start` says there is no spec here, pass its message on to the user and stop.
 2. Only when a wave has parallel tasks, also get:
    `python3 <folder>/scripts/es.py help subagents`
 3. At the end, fill in this spec's `proofs.md`, the record `start` keeps for it, whole in one command: `start` printed all it holds, so there is nothing to read again. Then one commit with every file you created, changed or deleted, `proofs.md` included, at the path `start` printed, never one you build:
