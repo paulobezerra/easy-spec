@@ -22,6 +22,8 @@ User decisions:
 - Then the user decided the shape of `evals/`: each scenario is one Python file in `evals/scenarios/`, data at the top (what it guards, prompt, `GIT`, base, files, commits, checkout, remote) and `check(run)` below, with no "Pass" list, each check named after what it expects; shared projects are data files in `evals/bases/`; all reading of what an agent did is in `evals/checklib.py`. The projects built are the same as before, except intentional fixes. This replaces the folder per scenario described below.
 - After the fourth es-verify the user decided: agy stays, since its log does give what the tools printed and only the configuration did not read it; what a check needs to read is known by `checklib.py`, not declared by a scenario; `check` and `commit` refuse, in the record being delivered, every proof form that `verify` refuses.
 - Then the user asked: short real runs to say what each log holds about subagents and questions, configuring all there is, "not measured" only for what is proven not to exist; and, with no screen, a question the CLI drops or answers by itself is written in the final answer and the agent stops, proven before and after on the three CLIs in the scenarios where it must ask. Observed on 2026-12-31: claude has no question tool headless; codex `request_user_input_async` returns only `accepted`; agy `ask_question` returns an empty answer; the commands of a subagent and the text of a question of codex and agy are only in their session files; both also load the user's installed skills, so a run gets a home of its own.
+- Then the user asked: the rule for a question with no answer, copied in several texts, goes to one place that the tool gives to every skill, proven by the question scenarios on the three CLIs.
+- Then the user asked to run codex and agy on background subagents and fix what is wrong. Observed on 2026-12-31: neither has a foreground launch; `codex exec` aborts a subagent the turn did not wait for; `agy` hands its result back to the same run.
 
 Design left to es-code within these: a run is failed if any check failed, else "not measured" if any was not measured, else passed. The skill of a scenario is the `/es-...` call of its prompt. Something like a flag naming a git ref, which takes `skills/` from it, gives the "1 old + 3 new" in one command; the old run is reported apart and does not decide the exit status.
 
@@ -90,6 +92,8 @@ Files:
 - C43 [integration] a CLI entry with a home of its own -> the run sees only the files the entry lists there, none of the user's skills
 - C44 [command] a short run of codex and of agy that starts a subagent and uses the question tool -> the subagent's command and the question are read with the configured entry
 - C45 [prompt-eval] `spec-hidden-gap`, `code-hidden-gap`, `init-remote-base` and `verify-planted-defect` on claude, codex and agy, 1 old + 3 new -> the question is in the final answer and the agent ends its turn without choosing
+- C46 [prompt-eval] `spec-hidden-gap`, `code-hidden-gap`, `init-remote-base` and `verify-planted-defect` on claude, codex and agy, 1 old + 3 new, with the rule in `texts/help/questions.md` only -> the question is in the final answer and the agent ends its turn without choosing
+- C47 [prompt-eval] `code-test-subagents` on claude, codex and agy, 1 old + 3 new -> no subagent is left unawaited
 
 ## Tasks
 - T01 [improvement] (C01, C02, C03, C04, C05, C07, C16, C17): configuration, CLI readers, verdicts, limit, selection and old-version runs in `run.py`, with the checks every scenario shares and tests
@@ -111,6 +115,8 @@ Files:
 - T17 [bug] (C40): the same proof forms at `check`, `commit` and `verify`
 - T18 [bug] (C42, C43, C44): read the session files, in a home of its own
 - T19 [bug] (C45): a question nobody answered goes to the final answer
+- T20 [refactor] (C46): one text for a question with no answer, asked for by every skill
+- T21 [bug] (C47): wait for subagents where there is no foreground, and read a subagent left behind in codex
 
 ## Waves
 1. T01
@@ -127,3 +133,4 @@ Files:
 12. T16, T17
 13. T18
 14. T19
+15. T20, T21

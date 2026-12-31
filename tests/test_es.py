@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -1634,6 +1635,29 @@ class Documents(Base):
         self.write("docs/other.md", "# About other\n\nFiles: other.py\n")
         self.write("docs/broken.md", "# Caf\u00e9\n", encoding="latin-1")
         self.assertEqual(self.output("start", "SPC-001"), before)
+
+
+class QuestionsRule(unittest.TestCase):
+    """The rule for a question nobody answered is one text, which every skill asks the tool for."""
+
+    SKILLS = Path(__file__).resolve().parent.parent / "skills"
+
+    def test_every_skill_asks_the_tool_for_it(self):
+        for skill in sorted(self.SKILLS.glob("*/SKILL.md")):
+            with self.subTest(skill.parent.name):
+                self.assertIn("scripts/es.py help questions", skill.read_text(encoding="utf-8"))
+
+    def test_the_tool_prints_it_with_no_project_set_up(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, str(self.SKILLS / "es-init" / "scripts" / "es.py"), "help", "questions"],
+                                  cwd=folder, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("saying that you asked is not asking", done.stdout)
+
+    def test_no_other_text_copies_it(self):
+        copies = [str(p.relative_to(self.SKILLS)) for p in sorted(self.SKILLS.rglob("*.md"))
+                  if re.search("(?i)no screen|saying that you asked", p.read_text(encoding="utf-8"))]
+        self.assertEqual(copies, ["es-init/texts/help/questions.md"])
 
 
 if __name__ == "__main__":

@@ -392,6 +392,19 @@ class Scenarios(unittest.TestCase):
             log = runner.read_log(line % text, CONFIG["clis"]["claude"])
             self.assertEqual(len([a for a in log["actions"] if a["kind"] == "background"]), found)
 
+    def test_a_subagent_the_turn_did_not_wait_for_is_a_launch_in_the_background(self):
+        aborted = {"type": "event_msg", "payload": {"type": "turn_aborted", "reason": "interrupted", "duration_ms": 850}}
+        # A forked subagent inherits its parent's history, with a turn marked aborted and no duration.
+        inherited = {"type": "event_msg", "payload": {"type": "turn_aborted", "reason": "interrupted"}}
+        with tempfile.TemporaryDirectory() as temporary:
+            for left, found in ((True, ["850"]), (False, [])):
+                home = Path(temporary) / str(left)
+                output = recorded_run("codex", home)
+                child = next(home.rglob("*-child.jsonl"))
+                child.write_text(child.read_text() + lines(inherited, *([aborted] if left else [])))
+                log = runner.read_log(output, CONFIG["clis"]["codex"], home)
+                self.assertEqual([a["text"] for a in log["actions"] if a["kind"] == "background"], found)
+
     def test_every_scenario_is_checked_with_every_entry(self):
         for entry in CONFIG["clis"]:
             for name in runner.scenarios_in(SCENARIOS):

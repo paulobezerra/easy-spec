@@ -22,7 +22,7 @@ TEMPLATES = SKILL / "templates"
 CALLS = {
     "spec": "spec <new|improvement|bug|refactor|no-code|general>...",
     "code": "code <unit|integration|api|ui|migration|prompt-eval|command|general>... cleanup",
-    "help": "help <cleanup|subagents>...",
+    "help": "help <cleanup|questions|subagents>...",
     "config": "config GIT=agent BASE_BRANCH=main VERIFY_DOCS=no ARTIFACT_LANGUAGE=en",
     "new project": "new project",
     "new spec": 'new spec --type bug --title "Cap late fees" [--id PAY-7 | --front payments]',

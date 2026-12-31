@@ -35,7 +35,7 @@
    "mark": "$",
    "home": [".codex/auth.json"],
    "unset": ["CODEX_"],
-   "absent": ["read", "background"],
+   "absent": ["read"],
    "session": {
     "files": ".codex/sessions/*/*/*/rollout-*-{id}.jsonl",
     "main": {"where": {"type": "thread.started"}, "value": "thread_id"},
@@ -44,7 +44,8 @@
      {"kind": "command", "where": {"payload.type": "item_completed", "payload.item.type": "CommandExecution"}, "value": "payload.item.command"},
      {"kind": "output", "where": {"payload.type": "item_completed", "payload.item.type": "CommandExecution"}, "value": "payload.item.aggregated_output"},
      {"kind": "write", "where": {"payload.type": "item_completed", "payload.item.type": "FileChange"}, "value": "payload.item.changes", "keys": true},
-     {"kind": "question", "where": {"payload.type": "item_completed", "payload.item.type": "AgentMessage"}, "value": "payload.item.questions"}
+     {"kind": "question", "where": {"payload.type": "item_completed", "payload.item.type": "AgentMessage"}, "value": "payload.item.questions"},
+     {"kind": "background", "where": {"payload.type": "turn_aborted"}, "value": "payload.duration_ms"}
     ]
    },
    "answer": {"where": {"type": "item.completed", "item.type": "agent_message"}, "value": "item.text"},

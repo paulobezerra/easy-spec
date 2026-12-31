@@ -20,7 +20,7 @@ It also names, with path and title, the documents in `docs/` whose `## Files` se
 - A criterion's proof covers everything it states, with as many tests as that takes, each one failing without the change.
 - While doing a task, only its own tests run. After the last change come the Checks that are not test runs and then all tests, last. After a failed test only what failed runs again, and a touch-up that changes no behavior repeats no slow test.
 - A refactoring runs the tests of its current behavior on the old code, and sees them pass, before changing it.
-- Parallel tasks go to subagents in the foreground; only where that is impossible does the agent end its turn to wait for them, never with `sleep`.
+- Parallel tasks go to subagents in the foreground; where there is no foreground, the agent waits with its tool for that, and only with neither does it end its turn to wait for them; never with `sleep`.
 - A `prompt-eval` criterion runs for real, with the model and count the spec gives, without asking first.
 - Tests created in the delivery that only drove the implementation are deleted, temporary characterization tests included; existing and failing tests never are.
 - A criterion that cannot be proven as written stays `PENDING`, with what was observed. A test or command still running is not `PENDING`: it is waited for and its result recorded.
