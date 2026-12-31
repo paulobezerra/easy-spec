@@ -3,6 +3,12 @@
 ## Per task, in wave order
 Follow `start`'s order for its type, one step after the other. In the task, the proof covers everything the criterion states (every case, value, limit, "not" and "only"), with as many tests as that takes, values from spec; each test would fail without the change. Last: clean up, the final runs below passing, and check the app with one command that starts it, waits, checks and stops it.
 
+Before delivering, judge each proof, and nothing else, by two values:
+- Efficient: does it solve the proposed problem?
+- Effective: does it match the initial need?
+
+To judge, read each criterion again beside its tests: whatever it states that would break with no test failing, a case, a value or a word such as "each" or "only", is a part not covered. When a proof covers only part of its criterion, try to prove the missing part before delivering, within the rules under Proof: the spec's type and method, nothing that contradicts the criterion, no hack, workaround or weaker substitute. Only when that attempt cannot prove it, record the criterion `PENDING`, never as proven. The two values do not reopen the solution or the spec.
+
 ## Test runs
 - While doing a task, run only that task's tests.
 - Final runs, after the last change, never before the work or between tasks: first each of the Checks that is not a test run, until it passes; then all tests, last, in a command of their own. A Check that runs the tests is that last run.
