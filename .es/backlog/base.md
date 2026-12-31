@@ -16,7 +16,7 @@ The four values stay. Three questions change:
 Rules:
 - es-spec and es-verify: minimal change, only the questions, where they are today. No single text, new file or change in the tool.
 - README, site and documents follow, also only in these questions.
-- es-code receives Efficient and Effective, only to judge the proofs before delivering: es-verify found several times proofs that cover only part of the criterion. A criterion whose proof covers only part of it is not delivered as proven: es-code proves the missing part or, when that part cannot be proven now, records the criterion as PENDING.
+- es-code receives Efficient and Effective, only to judge the proofs before delivering: es-verify found several times proofs that cover only part of the criterion. A criterion whose proof covers only part of it is not delivered as proven: es-code must try to prove the missing part, within the proof rules it already has: the type and method of the spec, nothing that contradicts the criterion, no hack, workaround or weaker substitute. Only when that attempt cannot prove it, the criterion is recorded as PENDING.
 - In es-code the two values do not reopen the solution or the spec. Agile and Economical stay out of it, so that no bias takes it away from what the spec defined.
 - Proof: the es-spec, es-code and es-verify scenarios keep passing, one run each with the new text; after a failure, only what failed is run again. The es-code rule also needs a case where the old text delivers an incomplete proof and the new one does not (`code-full-proof` passes with both).
 
