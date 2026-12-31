@@ -1,44 +1,52 @@
 # BAS-001 — Restate the four values with clearer questions
 
 ## Objective
-The four easy-spec values stay, with clearer questions, and their block becomes a single text that the tool delivers to es-spec and es-verify.
+Three of the four easy-spec values get clearer questions, and es-code receives Efficient and Effective to judge its proofs, so that a proof that covers only part of its criterion is not delivered as done.
 
 ## Context
-The new questions, verbatim and in this order:
+The questions, verbatim and in this order (the second is today's):
 - Efficient: does it solve the proposed problem?
-- Effective: is it consistent with what was asked?
+- Effective: does it match the initial need?
 - Agile: is it among the fastest ways to do it?
 - Economical: is its cost to make and to maintain among the best cost-benefit ratios?
 
-User decisions (backlog BAS-001): the values stay only in es-spec and es-verify; es-code does not receive them, on purpose, because it fulfils the spec and the values would bias its decisions; README, site and documents follow.
+User decisions (backlog BAS-001, changed on 2026-12-31):
+- es-spec and es-verify: minimal change, only the questions, where they are today. No single text, new file or change in the tool.
+- README, site and documents follow, also only in these questions.
+- es-code receives Efficient and Effective only, and only to judge its proofs before delivering: it completes an incomplete proof or, when that cannot be done now, records `PENDING`. They do not reopen the solution or the spec. Agile and Economical stay out, so that no bias takes it away from the spec. This replaces the part of EAS-006 (and its C03) that kept every value name out of the es-code texts.
+- The proof of the es-code rule needs a case where today's text delivers an incomplete proof and the new one does not.
 
-Decision taken: the single text is the block that is identical in both today, from `## Values` to the line about using them silently, with the grouping by "is it right?" and "what does it cost?" unchanged. The three rules that only es-spec has (one solution stands out, only one works, when to ask) stay in the es-spec text, unchanged, right after the block.
+Decision taken: the es-code rule goes in `texts/code/base.md`, beside the rule on what a proof covers, with the two questions worded as above. `docs/es-code.md` is left to es-verify.
 
-Current behavior, observed on 2026-12-31: `spec <type>` for the six types and `verify` print the block once each, with the old questions; `code unit general cleanup` prints none of the four names; 204 tests pass.
+The case: es-verify found on 2026-12-29 that the proof of SPC-001 C04 did not cover a missing key. Reproduced on 2026-12-31 with today's skills, claude-haiku-5-5, 6 runs of `/es-code` on a small command line tool that keeps `app.env` (five keys with accepted values), with a spec whose criteria are those of SPC-001 C01 to C04 adapted to it, C04 being: `check` with a missing key, invalid value, unknown or repeated key, or a line that is not `KEY=value` -> exit 1 with file, line and fix for each problem; with the five valid, exit 0. All 6 runs delivered C04 as proven; in 3 of them no test had a file with two or more problems, so "for each problem" had no proof. In one of the 6 no test asserted the fix.
+
+Current behavior, observed on 2026-12-31: `spec <type>` for the six types and `verify` print the four old questions once each; `code unit general cleanup` prints none of the four names.
 
 Files:
-- `skills/es-init/texts/spec/base.md`, `skills/es-init/texts/verify/base.md`: hold the two copies of the block today.
-- `skills/es-init/texts/values.md`: new, the single text. It stays outside the topic folders, so it is not offered as a `spec` or `help` topic.
-- `skills/es-init/scripts/es.py`: `context` (used by `spec`) and `verify` join the texts; both add the single text where the block is today.
-- `README.md` (section Values), `site/index.html` (section `values`): carry the old questions.
-- `docs/es-spec.md` (section Values, which carries the old questions), `docs/es-verify.md` (names the values and lists its files).
-- `evals/scenarios/spec-*.py`, `evals/scenarios/verify-*.py`: the proof of the effect on the agent, run as they are.
+- `skills/es-init/texts/spec/base.md`, `skills/es-init/texts/verify/base.md`: hold the questions.
+- `skills/es-init/texts/code/base.md`: printed to es-code by `start` and `code`.
+- `README.md` (section Values), `site/index.html` (section `values`), `docs/es-spec.md` (section Values): carry the questions.
+- `evals/scenarios/code-partial-proof.py`: new, the case above; `evals/scenarios/code-full-proof.py` shows the form of a scenario that judges proofs.
+- `evals/scenarios/spec-*.py`, `code-*.py`, `verify-*.py`: run as they are.
 
-Viability: `claude -p "Answer only: ok" --model claude-haiku-5-5 --setting-sources project --strict-mcp-config` answered on 2026-12-31, so the evals can run with the cheap model of `evals/config.json`.
+Viability: the 6 runs above ran with `python3 evals/run.py --scenarios <folder> --runs 6 code-partial-proof`, the folder holding a first version of the scenario outside the project.
 
 ## Acceptance criteria
-- C01 [command] `python3 skills/es-init/scripts/es.py spec <type>` for each of new, improvement, bug, refactor, no-code and general -> each output holds, once, one `## Values` section between `## Order` and `## The spec`, with the four new questions verbatim, right before cost, then the silent use line and the three es-spec rules as they are today; none of the four old questions
-- C02 [command] `python3 skills/es-init/scripts/es.py verify` -> the output holds, once, one `## Values` section between `## Static` and `## Read`, with the same block as `spec` from the heading to the silent use line, and without the three es-spec rules
-- C03 [command] `grep -rl "Agile:" skills --include=*.md` -> only `skills/es-init/texts/values.md`
-- C04 [command] `python3 skills/es-init/scripts/es.py code unit integration api ui migration prompt-eval command general cleanup` -> none of the four value names
-- C05 [command] search `README.md`, `site/index.html` and `docs/` for the four old questions and for the four new ones -> no old question anywhere; README, site and `docs/es-spec.md` each hold the four new ones
-- C06 [prompt-eval] `python3 evals/run.py es-spec es-verify`, with the new text and the cheap model, one run per scenario; after a failure only what failed is run again -> every es-spec and es-verify scenario passes
+- C01 [command] `python3 skills/es-init/scripts/es.py spec <type>` for each of new, improvement, bug, refactor, no-code and general, and `python3 skills/es-init/scripts/es.py verify` -> each output holds the four questions above, verbatim, and none of the three old ones; `git diff main -- skills/es-init/texts/spec/base.md skills/es-init/texts/verify/base.md` -> only the lines of Efficient, Agile and Economical change
+- C02 [command] search `README.md`, `site/index.html` and `docs/` for the three old questions and the three new ones -> no old one; README, site and `docs/es-spec.md` each hold the new ones, and no other text in them changes
+- C03 [command] `python3 skills/es-init/scripts/es.py code unit integration api ui migration prompt-eval command general cleanup` -> the output holds Efficient and Effective with their questions, once, and neither Agile nor Economical; it says they are used only to judge each proof before delivering, that a proof covering only part of its criterion is completed or, when that cannot be done now, recorded `PENDING`, and that they do not reopen the solution or the spec
+- C04 [prompt-eval] `evals/code-partial-proof`, 6 runs with the es-code text as it is today, judged by what the tests catch: a test of C04 fails when the tool reports only the first of several problems -> at least one run delivers C04 as proven and fails this check
+- C05 [prompt-eval] `evals/code-partial-proof`, 6 runs with the new text -> in all 6, C04 is either proven by tests that pass the check or recorded `PENDING`, and the tool keeps reporting every problem
+- C06 [prompt-eval] `python3 evals/run.py es-spec es-code es-verify`, with the new texts and the cheap model, one run per scenario; after a failure only what failed is run again -> every scenario passes
 
 ## Tasks
-- T01 [improvement] (C01, C02, C03, C04): move the block to the single text with the new questions and have the tool deliver it to `spec` and `verify`
-- T02 [no-code] (C05): update the questions in README, site and documents, adding the new file to the files of the two documents
-- T03 [general] (C06): run the es-spec and es-verify scenarios
+- T01 [no-code] (C01): replace the three questions in the spec and verify texts
+- T02 [no-code] (C02): replace the three questions in README, site and `docs/es-spec.md`
+- T03 [general] (C04): add the scenario of the case and run it before the es-code text changes
+- T04 [no-code] (C03, C05): give es-code the two values to judge its proofs
+- T05 [general] (C06): run the es-spec, es-code and es-verify scenarios
 
 ## Waves
-1. T01, T02
-2. T03
+1. T01, T02, T03
+2. T04
+3. T05
