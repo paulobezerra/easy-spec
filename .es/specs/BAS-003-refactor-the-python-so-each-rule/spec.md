@@ -1,7 +1,7 @@
 # BAS-003 — Refactor the Python so each rule lives in one place
 
 ## Objective
-Each rule of the Python code lives in one place, evals and benchmark read artifacts and call the CLIs through shared code that easy-loop can later use, and the tests run fast, with no change in behavior besides one JSON field.
+Each rule of the Python code lives in one place, evals and benchmark read artifacts and call the CLIs through shared code that easy-loop can later use, and the tests run fast, with no change in behavior besides one JSON field and two changes in the judge of the evals: it reads every form `es.py` accepts and always uses the current version.
 
 ## Context
 Backlog item BAS-003. Nothing of easy-loop is implemented. Evals and benchmark are not run.
@@ -22,7 +22,7 @@ Decisions taken:
 - The judge's reading of an artifact follows the rule of `es.py`. A form that only `es.py` accepted until now (`- **C01** — PENDENTE`) is then read by the judge too: that is the requested change, not a defect.
 - "The judge always uses the current version" includes the record check, which today runs the tool copied into the run.
 - The characterization also records the verdict of each scenario's check on saved run projects.
-- No real message of a usage limit is in the saved logs. es-code takes each CLI's message from its official documentation or source; one it cannot find stays `PENDING`, never guessed.
+- User decision (2026-12-31): no real message of a usage limit is in the saved logs, so es-code takes each CLI's message from its official documentation or source, never guessed. A CLI whose message is not found there returns `error` with the original message, which does not leave C09 `PENDING`; the real message enters the configuration when it shows up.
 - `docs/` is left to es-verify.
 
 Files:
@@ -40,7 +40,7 @@ Viability, run on 2026-12-31:
 - The benchmark image imports the cell script, with no network and no model: `docker run --rm --network none -v $PWD/benchmarks:/bench:ro -v $PWD/skills:/skill:ro sdd-bench:014 python3 -I -B -c "import sys; sys.path.insert(0,'/bench/docker'); import cell"` (Python 3.11.2).
 
 ## Acceptance criteria
-- C01 [general] (proof: before any change, record with the current code the output, exit code, files and git of every `es.py` command, in varied projects with error cases; what the CLI reading extracts from the saved logs; the numbers `report.py`, `profile.py` and the benchmark measure take from saved results; the verdict of each scenario's check on saved run projects; compare at the end) compare -> the only difference is the `next` field; the characterization is in no commit
+- C01 [general] (proof: before any change, record with the current code the output, exit code, files and git of every `es.py` command, in varied projects with error cases; what the CLI reading extracts from the saved logs; the numbers `report.py`, `profile.py` and the benchmark measure take from saved results; the verdict of each scenario's check on saved run projects; compare at the end) compare -> the only differences are the `next` field and verdicts that change only because the judge reads the forms `es.py` accepts or uses the current version, each listed with its reason; any other is a defect; the characterization is in no commit
 - C02 [integration] the command line each use (evals, benchmark, plan mode) builds for each CLI -> the same arguments as today
 - C03 [command] list `skills/es-init/scripts/` and search `es.py` for artifact patterns -> `es.py` is the entry point, with no reading rule in it, and specs and proofs, backlog, documents, git and configuration are each in a module beside it, importing only the standard library and each other
 - C04 [integration] run `es.py` commands from the skills copied inside a project -> no `__pycache__` in the project
@@ -48,7 +48,7 @@ Viability, run on 2026-12-31:
 - C06 [command] the installation command of Context, then `es.py spec bug` from the installed copy -> the modules are installed and the call exits 0
 - C07 [integration] a record with `- **C01** — PENDENTE`, a scenario run with old skills (`--ref`), and a search of `evals/` and `benchmarks/` for patterns that read specs, proofs, backlog or documents -> the judge gives the same pending criteria as `es.py check`, using the current modules also for the old run, and no such pattern is left
 - C08 [command] copy the lib folder alone to an empty directory and import it; search it for imports -> it imports, with no dependency on `evals/`, `benchmarks/` or `es.py`; the CLI entries are only in its configuration file
-- C09 [integration] a fake CLI given request, model and permission that answers with a question, exits with an error, outlives the time limit and prints each CLI's usage limit message -> final answer, questions, actions and status `finished`, `error`, `cut off` (nothing it opened left alive) and `usage limit`
+- C09 [integration] a fake CLI given request, model and permission that answers with a question, exits with an error, outlives the time limit and prints the usage limit message of each CLI, where the official documentation or source gives it -> final answer, questions, actions and status `finished`, `error`, `cut off` (nothing it opened left alive) and `usage limit`; a CLI with no such message -> `error` with the original message
 - C10 [command] the image command of Context with the mounts `benchmarks/run.py` builds -> `cell.py` imports and builds its commands inside the container
 - C11 [general] (proof: list each test removed, merged or renamed with the test that now checks its case, and read the names against their bodies) tidied tests -> no tested case is lost, each rule is tested once where it lives, and each name says what the test does, `test_config_creates_the_five_lines_in_order` included
 - C12 [command] search `tests/` for copied support and for methods called on another test class -> support is in shared modules; none of the two is left
