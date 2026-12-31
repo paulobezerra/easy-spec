@@ -24,8 +24,8 @@ It also names, with path and title, the documents in `docs/` whose `## Files` se
 - A `prompt-eval` criterion runs for real, with the model and count the spec gives, without asking first.
 - Tests created in the delivery that only drove the implementation are deleted, temporary characterization tests included; existing and failing tests never are.
 - A criterion that cannot be proven as written stays `PENDING`, with what was observed. A test or command still running is not `PENDING`: it is waited for and its result recorded.
-- With any criterion `PENDING`, the final answer names each one, why, and what is missing.
-- A question tool that gives back no answer (empty, skipped or only accepted, as with no screen) leaves the question open: the agent writes it in its final answer, chooses nothing and ends its turn.
+- With any criterion `PENDING`, the final answer names each one, why, and what is missing; when that is the user's decision, it ends with the question.
+- A question tool that gives back no answer (empty, skipped or only accepted, as with no screen) leaves the question open: the agent chooses nothing for it, finishes every task that does not depend on it and writes the question in its final answer.
 
 ### Proof record
 One line per criterion:
