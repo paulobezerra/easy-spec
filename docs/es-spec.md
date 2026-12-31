@@ -20,7 +20,7 @@ After the rules, `spec` lists every document under `docs/`, subfolders included,
 The agent picks by title the documents that name what the request changes, opens only those, in one command and with no search over `docs/`, and starts from the files they list instead of searching the project. It cites no document by hand in the spec and does not check them against the code, which is the work of `es-verify` (see `es-verify.md`). The list does not depend on `VERIFY_DOCS`.
 
 ### Values
-The agent weighs the work by four values, printed by `spec`: first whether it is right (Efficient: does it solve the problem? Effective: does it match the initial need?), only then what it costs (Agile: is there a faster way? Economical: is it more than needed?). It uses them silently: no alternatives invented to compare, no discarded options listed, no value analysis written.
+The agent weighs the work by four values, printed by `spec`: first whether it is right (Efficient: does it solve the proposed problem? Effective: does it match the initial need?), only then what it costs (Agile: is it among the fastest ways to do it? Economical: is its cost to make and to maintain among the best cost-benefit ratios?). It uses them silently: no alternatives invented to compare, no discarded options listed, no value analysis written.
 
 - When one solution stands out, the normal case, it goes on with it.
 - When only one works, even slow or expensive, it goes on and warns of the cost only if that can change the user's decision.

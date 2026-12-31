@@ -321,7 +321,7 @@ class Scenarios(unittest.TestCase):
 
     def test_no_untouched_project_passes(self):
         names = list(runner.scenarios_in(SCENARIOS))
-        self.assertEqual(len(names), 18)
+        self.assertEqual(len(names), 19)
         for name in names:
             with self.subTest(name):
                 output, verdict = self.judged(name)

@@ -5,12 +5,12 @@ Settle all doubts before creating anything. End by naming es-code <ID>. No appro
 
 ## Values
 A measure, not a sieve. First, is it right?
-- Efficient: does it solve the problem?
+- Efficient: does it solve the proposed problem?
 - Effective: does it match the initial need?
 
 Only then, what does it cost?
-- Agile: is there a faster way?
-- Economical: is it more than needed?
+- Agile: is it among the fastest ways to do it?
+- Economical: is its cost to make and to maintain among the best cost-benefit ratios?
 
 Think with them silently: invent no alternatives to compare, list no discarded options and write no value analysis anywhere.
 - One solution stands out, the normal case: go on with it, without mentioning others.

@@ -48,9 +48,9 @@ In `es-init` you choose who handles Git:
 
 ## Values
 
-First, is it right? **Efficient:** does it solve the problem? **Effective:** does it match the initial need?
+First, is it right? **Efficient:** does it solve the proposed problem? **Effective:** does it match the initial need?
 
-Only then, what does it cost? **Agile:** is there a faster way? **Economical:** is it more than needed?
+Only then, what does it cost? **Agile:** is it among the fastest ways to do it? **Economical:** is its cost to make and to maintain among the best cost-benefit ratios?
 
 ## Benchmark
 

@@ -6,20 +6,19 @@
 
 ### BAS-001 — Restate the four values with clearer questions
 
-The four values stay, with clearer questions:
+The four values stay. Three questions change:
 
 - Efficient: does it solve the proposed problem?
-- Effective: is it consistent with what was asked?
+- Effective: does it match the initial need? (unchanged)
 - Agile: is it among the fastest ways to do it?
 - Economical: is its cost to make and to maintain among the best cost-benefit ratios?
 
-The block is copied in two skills today; it becomes a single text.
-
 Rules:
-- The values stay only in es-spec and es-verify, and the tool delivers the single text to both.
-- es-code does not receive them, on purpose: it fulfils the spec, and the values would bias its decisions.
-- README, site and documents follow.
-- Proof: the current es-spec and es-verify scenarios keep passing, one run each with the new text. After a failure, only what failed is run again.
+- es-spec and es-verify: minimal change, only the questions, where they are today. No single text, new file or change in the tool.
+- README, site and documents follow, also only in these questions.
+- es-code receives Efficient and Effective, only to judge the proofs before delivering: es-verify found several times proofs that cover only part of the criterion. A criterion whose proof covers only part of it is not delivered as proven: es-code must try to prove the missing part, within the proof rules it already has: the type and method of the spec, nothing that contradicts the criterion, no hack, workaround or weaker substitute. Only when that attempt cannot prove it, the criterion is recorded as PENDING.
+- In es-code the two values do not reopen the solution or the spec. Agile and Economical stay out of it, so that no bias takes it away from what the spec defined.
+- Proof: the es-spec, es-code and es-verify scenarios keep passing, one run each with the new text; after a failure, only what failed is run again. The es-code rule has its own scenario, `code-partial-proof`, 3 runs with the new text, all delivering the criterion fully proven.
 
 ### BAS-002 — Say "it cannot be done" only after proving it
 
