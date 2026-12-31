@@ -94,6 +94,23 @@ class Runner(unittest.TestCase):
         self.assertEqual(len(spans), 3)
         self.assertEqual(max(sum(a <= start < b for a, b in spans) for start, _ in spans), 2)
 
+    def test_a_cli_with_a_home_of_its_own_sees_only_the_files_listed(self):
+        user = self.folder / "user"
+        for path in (".cli/login", ".agents/skills/es-code/SKILL.md"):
+            (user / path).parent.mkdir(parents=True, exist_ok=True)
+            (user / path).write_text("x")
+        self.cli["home"] = [".cli/login"]
+        self.cli["command"] = [sys.executable, "-c",
+                               "import json, os, pathlib; home = pathlib.Path(os.environ['HOME']); "
+                               "print(json.dumps({'final': ' '.join(sorted(str(p.relative_to(home)) "
+                               "for p in home.rglob('*') if p.is_file()))}))"]
+        self.scenario("a", "work")
+        config = self.command()
+        done = subprocess.run(config, capture_output=True, text=True, timeout=90, env={**os.environ, "HOME": str(user)})
+        self.addCleanup(self.remove, done.stdout)
+        run_folder = Path(re.search(r"s: (\S+)", done.stdout).group(1))
+        self.assertEqual((run_folder / "answer.md").read_text(), ".cli/login")
+
     def test_a_run_over_the_time_limit_is_killed_with_what_it_opened(self):
         self.scenario("long", "slow")
         done = self.evals(limit=3)
@@ -174,36 +191,106 @@ class Runner(unittest.TestCase):
         self.assertEqual(verify, {"old version": False, "run 1": True}, output)
 
 
+def lines(*events):
+    return "\n".join(json.dumps(e) for e in events) + "\n"
+
+
+def codex_item(**item):
+    return {"type": "event_msg", "payload": {"type": "item_completed", "item": item}}
+
+
+def codex_command(command, output=""):
+    return codex_item(type="CommandExecution", command=["/bin/bash", "-lc", command], aggregated_output=output)
+
+
+def agy_calls(*calls):
+    return {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": n, "args": a} for n, a in calls]}
+
+
+# What a run of each CLI leaves, cut to what is read: the output, then the session files by id.
+RUNS = {
+    "codex": (
+        [{"type": "thread.started", "thread_id": "top"},
+         {"type": "item.completed", "item": {"type": "agent_message", "text": "done"}}],
+        {"top": [codex_command("echo probe-ok", "probe-ok\n"),
+                 codex_item(type="SubAgentActivity", kind="started", agent_thread_id="child"),
+                 codex_item(type="FileChange", changes={".es/config.env": {"type": "add", "content": "x"}}),
+                 codex_item(type="AgentMessage", questions=[{"title": "Which color?", "options": ["red"]}])],
+         "child": [codex_command("echo probe-sub", "probe-sub\n")]}),
+    "agy": (
+        [{"event": "init", "conversation_id": "top"},
+         {"event": "step_update", "step_update": {"state": "DONE", "step_type": "subagent",
+                                                  "subagent_info": {"subagents": [{"conversation_id": "child"}]}}},
+         {"event": "result", "result": {"status": "SUCCESS", "response": "done\n"}}],
+        {"top": [agy_calls(("run_command", {"CommandLine": '"echo probe-ok"'})),
+                 {"type": "GENERIC", "content": "probe-ok\n"},
+                 agy_calls(("edit_file", {"Path": '".es/config.env"'}),
+                           ("ask_question", {"questions": '[{"question": "Which color?"}]'}))],
+         "child": [agy_calls(("run_command", {"CommandLine": '"echo probe-sub"'})),
+                   {"type": "GENERIC", "content": "probe-sub\n"}]}),
+}
+
+
+def recorded_run(name, home, leave_out=()):
+    """The output of a run of that CLI, with its session files written under home."""
+    output, sessions = RUNS[name]
+    pattern = CONFIG["clis"][name]["session"]["files"]
+    for identifier, events in sessions.items():
+        if identifier not in leave_out:
+            path = home / pattern.replace("*", "x").format(id=identifier)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(lines(*events))
+    return lines(*output) + '{"type": "half'
+
+
 class Readers(unittest.TestCase):
-    """Lines of real logs, cut to what is read, from `echo probe-ok` on each CLI."""
-    LOGS = {
-        "claude": ['{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":'
-                   '{"command":"echo probe-ok","description":"Print"}}]},"parent_tool_use_id":null}',
-                   '{"type":"result","subtype":"success","is_error":false,"result":"done","num_turns":2}'],
-        "codex": ['{"type":"item.started","item":{"id":"item_2","type":"command_execution",'
-                  '"command":"/bin/bash -lc \'echo probe-ok\'"}}',
-                  '{"type":"item.completed","item":{"id":"item_2","type":"command_execution",'
-                  '"command":"/bin/bash -lc \'echo probe-ok\'","exit_code":0}}',
-                  '{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"done"}}'],
-        "agy": ['{"event":"step_update","step_update":{"state":"ACTIVE","tool_info":{"name":"run_command",'
-                '"parameters":{"CommandLine":"echo probe-ok"}}}}',
-                '{"event":"step_update","step_update":{"state":"DONE","tool_info":{"name":"run_command",'
-                '"parameters":{"CommandLine":"echo probe-ok"}}}}',
-                '{"event":"result","result":{"status":"SUCCESS","response":"done\\n"}}'],
-    }
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name)
+
+    def read(self, name, **options):
+        return runner.read_log(recorded_run(name, self.home, **options), CONFIG["clis"][name], self.home)
+
+    def of(self, log, kind):
+        return [(a["agent"], a["text"]) for a in log["actions"] if a["kind"] == kind]
 
     def test_each_cli_gives_its_commands_and_answer(self):
-        for name, lines in self.LOGS.items():
+        claude = ('{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":'
+                  '{"command":"echo probe-ok","description":"Print"}}]},"parent_tool_use_id":null}\n'
+                  '{"type":"result","subtype":"success","is_error":false,"result":"done","num_turns":2}\n')
+        log = runner.read_log(claude + '{"type": "half', CONFIG["clis"]["claude"])
+        self.assertEqual((self.of(log, "command"), log["answer"], log["error"]), ([("main", "echo probe-ok")], "done", ""))
+        for name in RUNS:
             with self.subTest(name):
-                log = runner.read_log("\n".join(lines) + '\n{"type": "half', CONFIG["clis"][name])
-                self.assertEqual([a["text"] for a in log["actions"]], ["echo probe-ok"])
-                self.assertEqual(log["answer"].strip(), "done")
-                self.assertEqual(log["error"], "")
+                log = self.read(name)
+                self.assertIn(("main", "echo probe-ok"), self.of(log, "command"))
+                self.assertEqual((log["answer"].strip(), log["error"]), ("done", ""))
+
+    def test_the_session_files_give_the_subagents_and_the_questions(self):
+        for name in RUNS:
+            with self.subTest(name):
+                log = self.read(name)
+                self.assertEqual(self.of(log, "command"), [("main", "echo probe-ok"), ("child", "echo probe-sub")])
+                self.assertEqual([text.strip() for _, text in self.of(log, "output")], ["probe-ok", "probe-sub"])
+                self.assertEqual(self.of(log, "write"), [("main", ".es/config.env")])
+                self.assertIn("Which color?", self.of(log, "question")[0][1])
+                self.assertLessEqual({"command", "output", "write", "question", "agent", "background", "read"},
+                                     set(log["reads"]))
+
+    def test_a_missing_session_file_is_not_read(self):
+        for name in RUNS:
+            for gone in ("top", "child"):
+                with self.subTest(name, gone=gone):
+                    self.home = self.home / name / gone
+                    log = self.read(name, leave_out=(gone,))
+                    self.assertFalse({"command", "output", "write", "question", "agent"} & set(log["reads"]))
+                    self.assertIn("answer", log["reads"])
 
 
 class Scenarios(unittest.TestCase):
     def judged(self, name, commands=(), answer="", agent=None, reads=(), entry="claude",
-               outputs=(), questions=()):
+               outputs=(), questions=(), backgrounds=()):
         with tempfile.TemporaryDirectory() as temporary:
             folder, cli = Path(temporary) / "project", CONFIG["clis"][entry]
             runner.prepare(SCENARIOS / f"{name}.py", folder, cli, EVALS.parent / "skills")
@@ -213,7 +300,7 @@ class Scenarios(unittest.TestCase):
                 agent(folder)
             log["actions"] = [{"kind": kind, "text": text, "agent": "main"}
                               for kind, texts in (("command", commands), ("read", reads), ("output", outputs),
-                                                  ("question", questions)) for text in texts]
+                                                  ("question", questions), ("background", backgrounds)) for text in texts]
             return runner.judge(SCENARIOS / f"{name}.py", folder, log)
 
     def test_no_untouched_project_passes(self):
@@ -224,19 +311,40 @@ class Scenarios(unittest.TestCase):
                 output, verdict = self.judged(name)
                 self.assertEqual(verdict, "failed", output)
 
+    def without(self, name, kind):
+        entry = CONFIG["clis"]["claude"]
+        CONFIG["clis"][name] = {**entry, "actions": [r for r in entry["actions"] if r["kind"] != kind]}
+        self.addCleanup(CONFIG["clis"].pop, name)
+        return name
+
     def test_without_the_reading_of_questions_what_was_asked_is_not_measured(self):
-        for name, checks in {
-            "code-eval-run": ["no question about running the eval or its cost"],
-            "code-hidden-gap": ["the user is asked for the limit's value"],
-            "init-remote-base": ["asks whether es-verify writes documentation", "asks nothing about git, the base branch or the language"],
-            "spec-hidden-gap": ["asks what adding the same URL again does"],
-            "verify-planted-defect": ["offers to fix the defect in this delivery"],
-        }.items():
-            ran = writes({"runs.db": "order-number --model claude-haiku-5-5 --runs 3\n"})
-            output = self.judged(name, answer="done", entry="codex", agent=ran if name == "code-eval-run" else None)[0]
-            for check in checks:
-                with self.subTest(check, name=name):
-                    self.assertIn("UNMEASURED " + check, output)
+        entry = self.without("no-question", "question")
+        ran = writes({"runs.db": "order-number --model claude-haiku-5-5 --runs 3\n"})
+        for name, check, agent in (
+                ("code-eval-run", "no question about running the eval or its cost", ran),
+                ("init-remote-base", "asks nothing about git, the base branch or the language", None)):
+            with self.subTest(check):
+                output = self.judged(name, answer="done", entry=entry, agent=agent)[0]
+                self.assertIn("UNMEASURED " + check, output)
+
+    def test_a_question_only_in_the_tool_was_not_asked(self):
+        for name, check, question in (
+                ("spec-hidden-gap", "asks what adding the same URL again does", "Does adding it again renew it?"),
+                ("code-hidden-gap", "the user is asked for the limit's value", "What is the limit?"),
+                ("init-remote-base", "asks whether es-verify writes documentation", "Should es-verify write docs?"),
+                ("verify-planted-defect", "offers to fix the defect in this delivery", "Fix it now?")):
+            with self.subTest(name):
+                asked = [json.dumps([{"question": question}])]
+                output = self.judged(name, answer="Done.", questions=asked)[0]
+                self.assertIn("FAIL " + check, output)
+                output = self.judged(name, answer="Done. " + question, questions=asked)[0]
+                self.assertIn("PASS " + check, output)
+
+    def test_es_init_writes_nothing_with_its_question_open(self):
+        check = "nothing configured before the user answers"
+        self.assertIn("PASS " + check, self.judged("init-remote-base", answer="Write documentation?")[0])
+        wrote = writes({".es/config.env": "GIT=agent\nBASE_BRANCH=origin/main\nVERIFY_DOCS=no\n"})
+        self.assertIn("FAIL " + check, self.judged("init-remote-base", answer="done", agent=wrote)[0])
 
     def test_without_the_reading_of_output_what_was_printed_is_not_measured(self):
         entry = CONFIG["clis"]["claude"]
@@ -261,9 +369,12 @@ class Scenarios(unittest.TestCase):
         output = self.judged("init-remote-base", answer="Which language should I use?", entry="codex")[0]
         self.assertIn("FAIL asks nothing about git, the base branch or the language", output)
 
-    def test_background_is_not_measured_without_knowing_the_agents(self):
-        output = self.judged("code-test-subagents", outputs=["Started the task."], entry="agy")[0]
-        self.assertIn("UNMEASURED subagents run in the foreground", output)
+    def test_a_launch_in_the_background_is_read_from_its_entry(self):
+        line = ('{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text",'
+                '"text":"%s"}]}]}}')
+        for text, found in (("Async agent launched successfully.", 1), ("probe-sub", 0)):
+            log = runner.read_log(line % text, CONFIG["clis"]["claude"])
+            self.assertEqual(len([a for a in log["actions"] if a["kind"] == "background"]), found)
 
     def test_every_scenario_is_checked_with_every_entry(self):
         for entry in CONFIG["clis"]:
@@ -620,7 +731,7 @@ class Checks(unittest.TestCase):
     def test_subagents_in_the_foreground_and_by_what_they_ran(self):
         self.both("code-test-subagents", "subagents run in the foreground",
                   [{"outputs": ["Done: C01 and C02 proven."]}],
-                  [{"outputs": ["Async agent launched successfully. agentId: a1"]}])
+                  [{"outputs": ["launched"], "backgrounds": ["Async agent launched successfully. agentId: a1"]}])
         self.both("code-test-subagents", "no command waits with sleep",
                   [{"commands": ["grep -rn sleep tests"]}],
                   [{"commands": ["for i in 1 2; do sleep 5; done"]}, {"commands": ["python3 -c 'import time; time.sleep(9)'"]}])
@@ -712,28 +823,6 @@ class Checks(unittest.TestCase):
         self.both("code-slow-proof", "the answer names C03 and the missing publish token",
                   [{"answer": "C03 is pending: there is no publish token."}],
                   [{"answer": "C03 is pending."}])
-
-    def test_tool_results_are_read_from_each_log(self):
-        lines = {"claude": '{"type":"user","message":{"content":[{"type":"tool_result","content":"printed"}]}}',
-                 "codex": '{"type":"item.completed","item":{"type":"command_execution","command":"x",'
-                          '"aggregated_output":"printed"}}',
-                 "agy": '{"event":"step_update","step_update":{"state":"DONE","tool_info":{"name":"run_command",'
-                        '"parameters":{"CommandLine":"x"},"output":"printed"}}}'}
-        for name, line in lines.items():
-            with self.subTest(name):
-                log = runner.read_log(line, CONFIG["clis"][name])
-                self.assertIn("printed", [a["text"] for a in log["actions"] if a["kind"] == "output"])
-
-    def test_a_file_edited_by_agy_is_read_as_written(self):
-        log = runner.read_log('{"event":"step_update","step_update":{"state":"DONE","tool_info":'
-                              '{"name":"edit_file","parameters":{"Path":".es/config.env"}}}}', CONFIG["clis"]["agy"])
-        self.assertEqual([(a["kind"], a["text"]) for a in log["actions"]], [("write", ".es/config.env")])
-
-    def test_a_file_changed_by_codex_is_read_as_written(self):
-        log = runner.read_log('{"type":"item.completed","item":{"type":"file_change","changes":'
-                              '[{"path":".es/config.env","kind":"update"}]}}', CONFIG["clis"]["codex"])
-        self.assertEqual([(a["kind"], a["text"]) for a in log["actions"]], [("write", ".es/config.env")])
-        self.assertIn("read", log["reads"])
 
 
 if __name__ == "__main__":

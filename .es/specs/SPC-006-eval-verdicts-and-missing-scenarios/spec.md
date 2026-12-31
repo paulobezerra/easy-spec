@@ -8,7 +8,7 @@ User decisions:
 - `run.py` uses only the Python standard library, no new dependency.
 - All runs go in parallel, with a configurable limit of runs at a time (no limit unless set). Each one is announced when it ends, with its time. After 3 minutes the agent and the processes it opened are killed.
 - Each CLI is an entry in a configuration file: the command, the cheap model and how to read the commands run from its log. No CLI is written in the code. Without that reading, a check that needs it is "not measured", never passed.
-- This delivery configures claude (`claude-haiku-5-5`), codex (`gpt-6-luna`) and agy (`gemini-4-hydrogen-medium`). The scenarios are run with claude only.
+- This delivery configures claude (`claude-haiku-5-5`), codex (`gpt-6-luna`) and agy (`gemini-4-hydrogen-medium`). The scenarios are run with claude; those in which the agent must ask are also run with codex and agy.
 - One command runs everything, or only the scenarios of one skill. The verdict comes from the scenario's `checks.py`, which looks at files, git, commands run and, by plain text search, the agent's final answer and the questions it asked. No model judges.
 - Normally 1 run per scenario. When a text changes: 1 run with the old version, to see whether the scenario catches the error, and 3 with the new one. The scenarios of this spec prove what is already done: 1 run with the current version.
 - Time target: each run under 30 s, new and current scenarios. When it cannot be, the smallest possible, with the reason in `scenario.md`. Get there with smaller projects, one behavior per scenario and no real waiting: a fake slow test only records that it ran. Missing the target never fails a scenario, and no shortcut may stop a scenario from catching its error.
@@ -21,6 +21,7 @@ User decisions:
 - After the third es-verify the user decided that every check is reviewed, not only the five found: can an agent that erred pass, can one that is right by another path fail; judge by the result (files, git, records, what tools printed) whenever possible; each corrected check gets a log that must pass and one that must fail; saved runs are judged again and a scenario is run again only when it has no saved run or its project changed.
 - Then the user decided the shape of `evals/`: each scenario is one Python file in `evals/scenarios/`, data at the top (what it guards, prompt, `GIT`, base, files, commits, checkout, remote) and `check(run)` below, with no "Pass" list, each check named after what it expects; shared projects are data files in `evals/bases/`; all reading of what an agent did is in `evals/checklib.py`. The projects built are the same as before, except intentional fixes. This replaces the folder per scenario described below.
 - After the fourth es-verify the user decided: agy stays, since its log does give what the tools printed and only the configuration did not read it; what a check needs to read is known by `checklib.py`, not declared by a scenario; `check` and `commit` refuse, in the record being delivered, every proof form that `verify` refuses.
+- Then the user asked: short real runs to say what each log holds about subagents and questions, configuring all there is, "not measured" only for what is proven not to exist; and, with no screen, a question the CLI drops or answers by itself is written in the final answer and the agent stops, proven before and after on the three CLIs in the scenarios where it must ask. Observed on 2026-12-31: claude has no question tool headless; codex `request_user_input_async` returns only `accepted`; agy `ask_question` returns an empty answer; the commands of a subagent and the text of a question of codex and agy are only in their session files; both also load the user's installed skills, so a run gets a home of its own.
 
 Design left to es-code within these: a run is failed if any check failed, else "not measured" if any was not measured, else passed. The skill of a scenario is the `/es-...` call of its prompt. Something like a flag naming a git ref, which takes `skills/` from it, gives the "1 old + 3 new" in one command; the old run is reported apart and does not decide the exit status.
 
@@ -85,6 +86,10 @@ Files:
 - C39 [unit] a check that depends on a reading the CLI's entry does not record, with nothing declared in the scenario -> "not measured"; one that the other readings decide is passed or failed
 - C40 [integration] `check` and `commit` of a record with a proof in a form `verify` refuses, such as a folder that does not exist for a `prompt-eval` -> refused, the criterion named; records not being delivered stop nothing
 - C41 [command] a short `echo` run of agy with its configured entry -> the command and what it printed are read
+- C42 [integration] the session files of codex and of agy, with a subagent and a question -> the commands of each agent and the question are read; with a session file missing, what depends on it is "not measured"
+- C43 [integration] a CLI entry with a home of its own -> the run sees only the files the entry lists there, none of the user's skills
+- C44 [command] a short run of codex and of agy that starts a subagent and uses the question tool -> the subagent's command and the question are read with the configured entry
+- C45 [prompt-eval] `spec-hidden-gap`, `code-hidden-gap`, `init-remote-base` and `verify-planted-defect` on claude, codex and agy, 1 old + 3 new -> the question is in the final answer and the agent ends its turn without choosing
 
 ## Tasks
 - T01 [improvement] (C01, C02, C03, C04, C05, C07, C16, C17): configuration, CLI readers, verdicts, limit, selection and old-version runs in `run.py`, with the checks every scenario shares and tests
@@ -104,6 +109,8 @@ Files:
 - T15 [bug] (C36, C37, C38): review every check, and fix the skill failures it shows
 - T16 [bug] (C39, C41): read what agy prints, and find the missing readings in `checklib.py`
 - T17 [bug] (C40): the same proof forms at `check`, `commit` and `verify`
+- T18 [bug] (C42, C43, C44): read the session files, in a home of its own
+- T19 [bug] (C45): a question nobody answered goes to the final answer
 
 ## Waves
 1. T01
@@ -118,3 +125,5 @@ Files:
 10. T14
 11. T15
 12. T16, T17
+13. T18
+14. T19

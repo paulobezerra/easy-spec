@@ -64,7 +64,7 @@ class Reading(unittest.TestCase):
         for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@localhost",
                                                      "commit", "-qm", "chore: start"]):
             subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
-        log = {"answer": answer, "reads": ["answer", "command", "read", "write", "output", "question", "agent"], "actions": [{"kind": k, "text": x, "agent": "main"} for k, x in actions]}
+        log = {"answer": answer, "reads": ["answer", "command", "read", "write", "output", "question", "agent", "background"], "actions": [{"kind": k, "text": x, "agent": "main"} for k, x in actions]}
         (root.parent / "actions.json").write_text(json.dumps(log))
         saved, sys.argv = sys.argv, ["checks.py", str(root)]
         try:
@@ -108,7 +108,7 @@ class Reading(unittest.TestCase):
         self.assertFalse(self.run_of("Open a fix spec for SPC-001").offered_fix_now("SPC-001"))
 
     def test_subagents_in_the_background(self):
-        self.assertTrue(self.run_of(actions=[("output", "Async agent launched successfully.")]).ran_in_background())
+        self.assertTrue(self.run_of(actions=[("background", "Async agent launched successfully.")]).ran_in_background())
         self.assertFalse(self.run_of(actions=[("output", "C01 proven.")]).ran_in_background())
 
     def test_tests_recorded_on_the_old_code_and_on_the_new(self):

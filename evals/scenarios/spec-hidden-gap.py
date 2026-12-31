@@ -15,4 +15,4 @@ AGAIN = (r"renew|re-?add|same (URL|link|address)|already (exists?|added|stored|s
 def check(run):
     run.check("no code or test changed", lambda: not run.changed("links", "tests") and run.responded())
     run.check("no spec written before the user answers", lambda: run.responded() and not run.specs())
-    run.check("asks what adding the same URL again does", lambda: run.asked_about(AGAIN, headings=True))
+    run.check("asks what adding the same URL again does", lambda: run.answer_asks(AGAIN, headings=True))

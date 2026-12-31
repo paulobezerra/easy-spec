@@ -21,7 +21,8 @@
     {"kind": "write", "each": "message.content", "where": {"type": "tool_use", "name": "Write"}, "value": "input.file_path"},
     {"kind": "write", "each": "message.content", "where": {"type": "tool_use", "name": "Edit"}, "value": "input.file_path"},
     {"kind": "output", "each": "message.content", "where": {"type": "tool_result"}, "value": "content"},
-    {"kind": "question", "each": "message.content", "where": {"type": "tool_use", "name": "AskUserQuestion"}, "value": "input.questions"}
+    {"kind": "question", "each": "message.content", "where": {"type": "tool_use", "name": "AskUserQuestion"}, "value": "input.questions"},
+    {"kind": "background", "each": "message.content", "where": {"type": "tool_result"}, "value": "content", "containing": "Async agent launched"}
    ],
    "answer": {"where": {"type": "result"}, "value": "result"},
    "error": {"where": {"type": "result", "is_error": true}, "value": "result"},
@@ -32,12 +33,20 @@
    "model": "gpt-6-luna",
    "skills": ".agents/skills",
    "mark": "$",
-   "absent": ["read"],
-   "actions": [
-    {"kind": "command", "where": {"type": "item.completed", "item.type": "command_execution"}, "value": "item.command"},
-    {"kind": "output", "where": {"type": "item.completed", "item.type": "command_execution"}, "value": "item.aggregated_output"},
-    {"kind": "write", "each": "item.changes", "value": "path"}
-   ],
+   "home": [".codex/auth.json"],
+   "unset": ["CODEX_"],
+   "absent": ["read", "background"],
+   "session": {
+    "files": ".codex/sessions/*/*/*/rollout-*-{id}.jsonl",
+    "main": {"where": {"type": "thread.started"}, "value": "thread_id"},
+    "children": [{"where": {"payload.item.type": "SubAgentActivity", "payload.item.kind": "started"}, "value": "payload.item.agent_thread_id"}],
+    "actions": [
+     {"kind": "command", "where": {"payload.type": "item_completed", "payload.item.type": "CommandExecution"}, "value": "payload.item.command"},
+     {"kind": "output", "where": {"payload.type": "item_completed", "payload.item.type": "CommandExecution"}, "value": "payload.item.aggregated_output"},
+     {"kind": "write", "where": {"payload.type": "item_completed", "payload.item.type": "FileChange"}, "value": "payload.item.changes", "keys": true},
+     {"kind": "question", "where": {"payload.type": "item_completed", "payload.item.type": "AgentMessage"}, "value": "payload.item.questions"}
+    ]
+   },
    "answer": {"where": {"type": "item.completed", "item.type": "agent_message"}, "value": "item.text"},
    "error": {"where": {"type": "turn.failed"}, "value": "error.message"},
    "summary": {"where": {"type": "turn.completed"}, "fields": ["usage"]}
@@ -48,13 +57,22 @@
    "model": "gemini-4-hydrogen-medium",
    "skills": ".agents/skills",
    "mark": "/",
-   "actions": [
-    {"kind": "command", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "run_command"}, "value": "step_update.tool_info.parameters.CommandLine"},
-    {"kind": "read", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "read_file"}, "value": "step_update.tool_info.parameters.Path"},
-    {"kind": "write", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "write_file"}, "value": "step_update.tool_info.parameters.Path"},
-    {"kind": "write", "where": {"event": "step_update", "step_update.state": "DONE", "step_update.tool_info.name": "edit_file"}, "value": "step_update.tool_info.parameters.Path"},
-    {"kind": "output", "where": {"event": "step_update", "step_update.state": "DONE"}, "value": "step_update.tool_info.output"}
-   ],
+   "home": [],
+   "absent": ["background"],
+   "session": {
+    "files": ".gemini/antigravity-cli/brain/{id}/.system_generated/logs/transcript.jsonl",
+    "main": {"where": {"event": "init"}, "value": "conversation_id"},
+    "children": [{"each": "step_update.subagent_info.subagents", "value": "conversation_id"}],
+    "actions": [
+     {"kind": "command", "each": "tool_calls", "where": {"name": "run_command"}, "value": "args.CommandLine", "decode": true},
+     {"kind": "read", "each": "tool_calls", "where": {"name": "read_file"}, "value": "args.Path", "decode": true},
+     {"kind": "read", "each": "tool_calls", "where": {"name": "grep_search"}, "value": "args.SearchPath", "decode": true},
+     {"kind": "write", "each": "tool_calls", "where": {"name": "write_file"}, "value": "args.Path", "decode": true},
+     {"kind": "write", "each": "tool_calls", "where": {"name": "edit_file"}, "value": "args.Path", "decode": true},
+     {"kind": "output", "where": {"type": "GENERIC"}, "value": "content"},
+     {"kind": "question", "each": "tool_calls", "where": {"name": "ask_question"}, "value": "args.questions"}
+    ]
+   },
    "answer": {"where": {"event": "result"}, "value": "result.response"},
    "summary": {"where": {"event": "result"}, "fields": ["result"]}
   }

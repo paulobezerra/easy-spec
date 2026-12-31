@@ -17,7 +17,8 @@ is what the agent is asked; BASE names the shared projects of bases/ it starts f
 what differs from them, the later over the earlier; COMMITS are {"branch", "message", "files"}
 made after the first one, on a branch created when new; CHECKOUT is the branch left checked out
 (else the last one) and REMOTE the default branch of a remote that gets it pushed.
-Each run keeps the project, transcript.jsonl, actions.json, answer.md and checks.txt.
+Each run keeps the project, transcript.jsonl, actions.json, answer.md, checks.txt and, when the
+CLI's entry gives it a home of its own, that home with its session files.
 """
 
 import argparse
@@ -111,13 +112,36 @@ def get(value, path):
 
 
 def picks(event, rule):
-    """The values a reading rule of the configuration takes from one line of the log."""
+    """The values a reading rule of the configuration takes from one line of a log. With "containing",
+    only the ones holding that text; with "keys", the keys of what is there; with "decode", a text
+    logged as a JSON string."""
     items = get(event, rule["each"]) if "each" in rule else [event]
     for item in items if isinstance(items, list) else []:
-        if isinstance(item, dict) and all(get(item, k) == v for k, v in rule.get("where", {}).items()):
-            value = get(item, rule["value"])
-            if value not in (None, ""):
-                yield value
+        if not (isinstance(item, dict) and all(get(item, k) == v for k, v in rule.get("where", {}).items())):
+            continue
+        value = get(item, rule["value"])
+        for one in (value if rule.get("keys") and isinstance(value, dict) else [value]):
+            if one in (None, ""):
+                continue
+            one = as_text(one, rule.get("decode"))
+            if rule.get("containing", "") in one:
+                yield one
+
+
+def as_text(value, decode=False):
+    if isinstance(value, list) and value and all(isinstance(v, dict) and "text" in v for v in value):
+        return "\n".join(v["text"] for v in value)  # a result given in blocks
+    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+        return shlex.join(value)  # a command logged word by word
+    if not isinstance(value, str):
+        return json.dumps(value)
+    if decode:
+        try:
+            decoded = json.loads(value)
+        except ValueError:
+            return value
+        return decoded if isinstance(decoded, str) else value
+    return value
 
 
 def unwrap(command):
@@ -130,33 +154,63 @@ def unwrap(command):
     return words[2] if wrapped else command
 
 
-def read_log(text, cli):
-    """What the CLI's entry can read from its log: actions in order, answer, error and summary."""
-    log = {"actions": [], "answer": "", "error": "", "summary": [],
-           "reads": sorted({r["kind"] for r in cli.get("actions", [])} | ({"answer"} if "answer" in cli else set())
-                           | ({"agent"} if "parent" in cli else set()) | set(cli.get("absent", [])))}
+def events_of(text):
     for line in text.splitlines():
         if not line.startswith("{"):
             continue
         try:
-            event = json.loads(line)
+            yield json.loads(line)
         except ValueError:  # a CLI stopped at the time limit leaves half a line
             continue
+
+
+def actions_of(event, rules, agent):
+    for rule in rules:
+        for value in picks(event, rule):
+            value = unwrap(value) if rule["kind"] == "command" else value
+            yield {"kind": rule["kind"], "text": value, "agent": agent}
+
+
+def read_sessions(session, home, main, children):
+    """The actions of the session files of a run, the main one first, and whether all were there."""
+    actions, queue, complete = [], list(dict.fromkeys([*main, *children])), bool(main)
+    for identifier in queue:  # grows: a subagent may start its own
+        files = sorted(home.glob(session["files"].format(id=identifier)))
+        complete = complete and bool(files)
+        for path in files:
+            for event in events_of(path.read_text(encoding="utf-8", errors="replace")):
+                queue += [c for rule in session.get("children", []) for c in picks(event, rule) if c not in queue]
+                actions += actions_of(event, session["actions"], "main" if identifier in main else identifier)
+    return actions, complete
+
+
+def read_log(text, cli, home=None):
+    """What the CLI's entry can read from its output and, when it names them, from its session files
+    under home: actions in order, answer, error and summary."""
+    session = cli.get("session", {})
+    in_sessions = {r["kind"] for r in session.get("actions", [])}
+    tells_agents = "parent" in cli or "children" in session
+    log = {"actions": [], "answer": "", "error": "", "summary": []}
+    reads = ({r["kind"] for r in cli.get("actions", [])} | in_sessions | set(cli.get("absent", []))
+             | ({"answer"} if "answer" in cli else set()) | ({"agent"} if tells_agents else set()))
+    main, children = [], []
+    for event in events_of(text):
         agent = get(event, cli["parent"]) if "parent" in cli else None
-        for rule in cli.get("actions", []):
-            for value in picks(event, rule):
-                if isinstance(value, list) and all(isinstance(v, dict) and "text" in v for v in value):
-                    value = "\n".join(v["text"] for v in value)  # a result given in blocks
-                value = value if isinstance(value, str) else json.dumps(value)
-                if rule["kind"] == "command":
-                    value = unwrap(value)
-                log["actions"].append({"kind": rule["kind"], "text": value, "agent": agent or "main"})
+        log["actions"] += actions_of(event, cli.get("actions", []), agent or "main")
+        for rule, found in ((session.get("main"), main), *((r, children) for r in session.get("children", []))):
+            found += picks(event, rule) if rule else ()
         for name in ("answer", "error"):
             for value in picks(event, cli[name]) if name in cli else ():
-                log[name] = str(value)
+                log[name] = value
         rule = cli.get("summary")
         if rule and all(get(event, k) == v for k, v in rule["where"].items()):
             log["summary"] = [f"{f}: {json.dumps(get(event, f))}" for f in rule["fields"]]
+    if session and home:
+        actions, complete = read_sessions(session, home, main, children)
+        log["actions"] += actions
+        if not complete:  # part of what was done is nowhere to be seen
+            reads -= in_sessions | {"agent"}
+    log["reads"] = sorted(reads)
     return log
 
 
@@ -186,6 +240,17 @@ def tool_calls(command):
     text = re.sub(r"\b\w+=[\"']?[^\s\"';]*es\.py[\"']?", "", command)
     tool = "|".join([r"es\.py[\"']?", *[rf"\$\{{?{n}\b\}}?[\"']?" for n in names]])
     return [m.strip() for m in re.findall(rf"python3?[ \t]+(?:-\w+[ \t]+)*\S*(?:{tool})[ \t]+([^;&|<>\n]+)", text)]
+
+
+def home_of(cli, folder):
+    """A home of the run's own, holding only the files the entry lists, linked: a login and no skill."""
+    for name in cli["home"]:
+        source = Path.home() / name
+        if source.exists():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).symlink_to(source)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def environment(cli):
@@ -276,9 +341,13 @@ def run(scenario, target, options):
               "effort": options["effort"]}
     parts = cli["command"] + (cli.get("effort", []) if options["effort"] else [])
     command = [re.sub(r"\{(prompt|model|effort)\}", lambda m: values[m[1]], part) for part in parts]
-    output, errors, code = agent(command, folder, environment(cli), options["limit"])
+    env, home = environment(cli), None
+    if "home" in cli:
+        home = home_of(cli, target / "home")
+        env["HOME"] = str(home)
+    output, errors, code = agent(command, folder, env, options["limit"])
     (target / "transcript.jsonl").write_text(output, encoding="utf-8")
-    log = read_log(output, cli)
+    log = read_log(output, cli, home)
     (target / "answer.md").write_text(log["answer"], encoding="utf-8")
     seconds = round(time.monotonic() - started)
     checks, note = "", ""

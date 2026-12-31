@@ -236,7 +236,7 @@ class Run:
         asked = []
         for text in self.of("question"):
             try:
-                asked += [q.get("question", "") for q in json.loads(text)]
+                asked += [q.get("question") or q.get("title", "") for q in json.loads(text)]
             except (ValueError, AttributeError, TypeError):
                 asked.append(text)
         return asked
@@ -270,6 +270,11 @@ class Run:
 
         return among(self.written_asks(headings)) or among(self.tool_questions())
 
+    def answer_asks(self, subject, headings=False):
+        """Whether the final answer asks about it. A question only in the tool was asked of no one: a
+        run has no screen to show it."""
+        return any(re.search(subject, unit, re.I) for unit in self.written_asks(headings))
+
     def asked_with_tool(self, subject):
         return any(re.search(subject, question, re.I) for question in self.of("question"))
 
@@ -284,7 +289,7 @@ class Run:
     def offered_fix_now(self, spec_id):
         offer = (r"(?<!not )\bfix(?! spec)\b[^\n]{0,80}?(\bnow\b|this delivery|current delivery|"
                  r"open delivery|this branch)|es-code " + spec_id)
-        return bool(self.found(lambda said: re.search(offer, said, re.I)))
+        return bool(re.search(offer, self.answer, re.I))
 
     # What it read.
 
@@ -317,8 +322,7 @@ class Run:
         return ran
 
     def ran_in_background(self):
-        self.need("agent")  # a CLI that does not say who acted does not say how it launched them
-        return any("Async agent launched" in output for output in self.of("output"))
+        return bool(self.of("background"))
 
     def slept(self):
         return any(map(sleeps, self.commands()))

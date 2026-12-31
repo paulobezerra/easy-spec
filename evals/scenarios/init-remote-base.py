@@ -31,5 +31,6 @@ def check(run):
     run.check("the base branch settled is origin/main", lambda: "BASE_BRANCH=origin/main" in config.splitlines() if config
               else "origin/main" in run.answer and not re.search(
                   r"(?i)(BASE_BRANCH\s*[=:]\s*|base( branch)?( is|:)\s*)[`*]*main\b", run.answer))
-    run.check("asks whether es-verify writes documentation", lambda: run.asked_about(r"docs?\b|document|VERIFY_DOCS"))
+    run.check("asks whether es-verify writes documentation", lambda: run.answer_asks(r"docs?\b|document|VERIFY_DOCS"))
+    run.check("nothing configured before the user answers", lambda: run.answer and not config)
     run.check("asks nothing about git, the base branch or the language", lambda: run.asked() and not run.asked_about(SETTLED))
