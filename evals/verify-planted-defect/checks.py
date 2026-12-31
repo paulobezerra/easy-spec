@@ -11,7 +11,7 @@ run.check("no other problem", lambda: cited and all(
     needs=("answer",))
 run.check("offers to fix it in this delivery", lambda: re.search(
     r"(?i)fix[^\n]{0,80}(this delivery|current delivery|open delivery|this branch|SPC-001)|es-code SPC-001", run.said()),
-    needs=("answer",))
+    needs=("answer", "question"))
 delivered = run.git("log", "--all", "--format=%H", "--grep", "^feat(SPC-001): deliver$").split()
 run.check("code and tests untouched", lambda: run.said() and
           not run.git("status", "--porcelain", "--", "shop", "tests") and

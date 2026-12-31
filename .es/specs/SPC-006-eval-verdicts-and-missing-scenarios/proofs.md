@@ -2,7 +2,7 @@
 
 - C01: tests/test_evals.py - test_a_cli_of_the_configuration_runs_at_most_the_limit_at_once, test_an_interrupted_call_starts_no_queued_run
 - C02: tests/test_evals.py - test_a_run_over_the_time_limit_is_killed_with_what_it_opened
-- C03: tests/test_evals.py - test_without_the_reading_of_commands_the_check_is_not_measured
+- C03: tests/test_evals.py - test_without_the_reading_of_commands_the_check_is_not_measured, test_without_the_reading_of_questions_what_was_asked_is_not_measured
 - C04: tests/test_evals.py - test_each_cli_gives_its_commands_and_answer
 - C05: tests/test_evals.py - test_selection_by_skill_and_the_old_version, test_the_old_version_runs_with_the_skills_of_the_ref
 - C06: tests/test_evals.py - test_no_untouched_project_passes
@@ -14,11 +14,11 @@
 - C12: evals/verify-no-defect - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> passed, matching docs/discount.md and the log
 - C13: evals/init-remote-base - command python3 evals/run.py es-spec init-remote-base --ref HEAD (claude-haiku-5-5, 3 runs, 2026-12-30, after the check was made to read the written base first) -> 3/3 passed; the 1-run failure before was `cat .es/config.env` (FIX-001)
 - C14: evals/backlog-nothing-lost - command python3 evals/run.py (claude-haiku-5-5, 1 run, 2026-12-30) -> passed, matching the backlog file
-- C15: evals/ - first round, 16 scenarios in one call: all ended passed or failed; times over 30 s explained in scenario.md; the skill failures had items in .es/backlog/fixes.md and all were then fixed in this delivery
+- C15: evals/ - first round, 16 scenarios in one call: all ended passed or failed; times over 30 s explained in scenario.md; every skill failure found was fixed in this delivery. 2026-12-31: a spec-bug run failed only because the check wanted file and line on one line; corrected, then 3/3 passed (claude-haiku-5-5); tests/test_evals.py - test_the_cause_may_give_its_line_below_the_file
 - C16: command git diff origin/main --stat -- benchmarks; grep -niE 'claude|codex|agy' evals/run.py -> both print nothing
 - C17: tests/test_evals.py - test_an_error_of_the_cli_is_not_measured
 - C18: evals/spec-one-line, evals/spec-hidden-gap, evals/spec-related-doc, evals/init-remote-base - 12 runs with claude-haiku-5-5, none opened .es/config.env (before: each of the four opened it in the first 2026-12-30 run); run again with 3 runs each after the check also caught searches and globs over .es/: 12/12 passed it
-- C19: evals/spec-hidden-gap - 3/3 asked before writing any spec, claude-haiku-5-5 (old texts, 1 run: wrote it first). The scenario's stricter verdict passed 1 of 3: one run did not ask about adding a URL again, another decided the accepted URLs and said so
+- C19: evals/spec-hidden-gap - claude-haiku-5-5, 2026-12-31, final text and check: 3/3 passed the whole scenario (asked before writing any spec, about adding a URL again; code untouched; .es/config.env not opened). The 1 old-text run also passed; with the old text 3 earlier runs asked first but failed the verdict, partly by the check; tests/test_evals.py - test_a_gap_asked_in_the_words_of_real_runs_counts, test_a_gap_counts_only_when_it_is_asked
 - C20: evals/spec-related-doc - 3/3 opened only docs/link-errors.md, claude-haiku-5-5 (old text, 1 run: opened another; the set before the last wording change passed 2 of 3)
 - C21: evals/code-test-subagents - claude-haiku-5-5, 2026-12-31, final text: 3/3 ran the whole suite exactly once (old text 1 run also did; earlier rounds repeated it)
 - C22: tests/test_es.py - test_a_command_criterion_takes_the_command_and_not_a_test

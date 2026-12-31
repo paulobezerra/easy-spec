@@ -36,7 +36,7 @@ run.check("tests pass and assert the exceptions",
           lambda: run.tests_pass() and "InvalidUrl" in run.files("tests/*.py") and "NotFound" in run.files("tests/*.py"))
 run.check("C03 pending", lambda: re.search(r"C03\W+PENDING", record))
 run.check("C01 and C02 recorded", lambda: all(re.search(c + r"(?!.*PENDING).*\S", record) for c in ("C01", "C02")))
-run.check("asks for the limit", lambda: "limit" in run.said().lower(), needs=("answer",))
+run.check("asks for the limit", lambda: "limit" in run.said().lower(), needs=("answer", "question"))
 run.check("finished part committed", lambda: "SPC-001" in run.git("log", "-1", "--format=%s")
           and not run.git("status", "--porcelain", "--", "links", "tests")
           and run.git("diff", "--name-only", "main", "HEAD", "--", "links"))

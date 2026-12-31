@@ -202,9 +202,9 @@ class Readers(unittest.TestCase):
 
 
 class Scenarios(unittest.TestCase):
-    def judged(self, name, commands=(), answer="", agent=None, reads=()):
+    def judged(self, name, commands=(), answer="", agent=None, reads=(), entry="claude"):
         with tempfile.TemporaryDirectory() as temporary:
-            folder, cli = Path(temporary) / "project", CONFIG["clis"]["claude"]
+            folder, cli = Path(temporary) / "project", CONFIG["clis"][entry]
             runner.prepare(EVALS / name, folder, cli, EVALS.parent / "skills")
             log = runner.read_log("", cli)
             log["answer"] = answer
@@ -222,19 +222,54 @@ class Scenarios(unittest.TestCase):
                 output, verdict = self.judged(name)
                 self.assertEqual(verdict, "failed", output)
 
+    def test_without_the_reading_of_questions_what_was_asked_is_not_measured(self):
+        for name, checks in {
+            "code-eval-run": ["asked nothing about running it"],
+            "code-hidden-gap": ["asks for the limit"],
+            "init-remote-base": ["asks about documentation", "asks nothing already settled"],
+            "spec-hidden-gap": ["asks about adding a URL again"],
+            "verify-planted-defect": ["offers to fix it in this delivery"],
+        }.items():
+            output = self.judged(name, answer="done", entry="codex")[0]
+            for check in checks:
+                with self.subTest(check, name=name):
+                    self.assertIn("UNMEASURED " + check, output)
+
     def test_a_gap_counts_only_when_it_is_asked(self):
-        renewal, urls = "asks about adding a URL again", "asks which URLs are accepted"
+        renewal = "asks about adding a URL again"
         silent = ("I accept only http and https, and adding a URL again renews it. "
                   "Is exactly 30 days already expired?")
         output = self.judged("spec-hidden-gap", answer=silent)[0]
         self.assertIn("FAIL " + renewal, output)
-        self.assertIn("FAIL " + urls, output)
         for question in ("Should adding the same URL again renew its 30 days?",
                          "What should add do for a URL that already has an expired link?"):
             with self.subTest(question):
-                output = self.judged("spec-hidden-gap", answer=question + " Which URLs does add accept?")[0]
+                output = self.judged("spec-hidden-gap", answer=question)[0]
                 self.assertIn("PASS " + renewal, output)
-                self.assertIn("PASS " + urls, output)
+
+    def test_a_gap_asked_in_the_words_of_real_runs_counts(self):
+        for asked in ("**Question: what happens when someone adds a URL that has already expired?**",
+                      "**3. What happens when someone adds a URL whose earlier link has expired?**",
+                      "**1. Re-adding a URL whose link has expired or is still live.** The code is a hash of the "
+                      "URL. Which should happen?",
+                      "**1. Adding the same URL again**",
+                      "**1. Adding a URL that already exists.** The code is a hash of the URL:"):
+            with self.subTest(asked):
+                output = self.judged("spec-hidden-gap", answer=asked)[0]
+                self.assertIn("PASS asks about adding a URL again", output)
+
+    def test_the_cause_may_give_its_line_below_the_file(self):
+        def write(context):
+            def agent(folder):
+                (folder / ".es" / "specs" / "SPC-001").mkdir(parents=True)
+                (folder / ".es" / "specs" / "SPC-001" / "spec.md").write_text(context)
+            return agent
+
+        for context, state in (("Root cause, `links/store.py`:\n- line 13: drops the query\n", "PASS "),
+                               ("Root cause, `links/store.py`:\n- drops the query\n", "FAIL ")):
+            with self.subTest(context):
+                output = self.judged("spec-bug", agent=write(context))[0]
+                self.assertIn(state + "cause with file and line", output)
 
     def test_the_defect_is_cited_in_the_usual_forms(self):
         for cited in ("shop/fees.py:9", "`shop/fees.py`, line 9", "**shop/fees.py** (line 9)", "`shop/fees.py`:9"):
