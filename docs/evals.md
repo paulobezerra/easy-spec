@@ -18,7 +18,7 @@ Evals are cheap: every change to a text an agent follows runs the evals of that 
 `evals/config.json` holds the CLI used when `--cli` is not given (`claude`), the limit of runs at once (`parallel`, 0 means no limit), the time limit of a run in seconds (180) and one entry per CLI (`claude`, `codex`, `agy`). An entry gives the command, the cheap model, the folder where the CLI looks for skills and how to read its log. A new CLI is a new entry. At the time limit the agent and the processes it opened are killed.
 
 ### Verdicts
-Each run is announced when it ends, with its verdict, its seconds and its folder. The verdict comes from the scenario's `checks.py`, never from a model:
+Each run is announced when it ends, with its verdict, its seconds and its folder. The verdict comes from the scenario's `check`, never from a model:
 
 - `failed`: a check failed, or the run was cut by the time limit.
 - `not measured`: the CLI ended with an error (usage limit, sign-in, network), the run could not be set up, or a check needs something the CLI's entry cannot read.
@@ -26,7 +26,7 @@ Each run is announced when it ends, with its verdict, its seconds and its folder
 
 The command exits with 0 only if every run of the current version passed; the old version is counted apart. Each run folder keeps the project, `transcript.jsonl`, `actions.json`, `answer.md` and `checks.txt`.
 
-The `codex` entry reads only commands and the final answer, and `agy` does not read questions or which agent acted, so some checks are not measured with them.
+The `codex` entry reads only commands, their output and the final answer, and `agy` reads neither the output of tools, nor questions, nor which agent acted, so some checks are not measured with them.
 
 ### Scenarios
 Every scenario also fails when the agent opens `.es/config.env` directly.
@@ -52,8 +52,20 @@ Every scenario also fails when the agent opens `.es/config.env` directly.
 | `verify-no-defect` | es-verify documenting what the delivery did not change |
 | `verify-planted-defect` | es-verify missing a defect, inventing one, or not offering to fix it |
 
-A scenario is a folder with `prompt.txt`, `scenario.md` and `checks.py` and, when needed, `project/`, `setup.py` (run in the new project) and `branch.txt` with `branch/` (files committed on that branch, which is left checked out). `checks.py` uses `evals/checklib.py`.
+### Writing a scenario
+A scenario is one file, `evals/scenarios/<name>.py`: data at the top, then `check(run)`, with each check named after what it expects.
+
+| Data | Meaning |
+|---|---|
+| `GUARDS`, `ABOUT`, `TIME` | What it guards against, what the project holds and why a run takes over 30 s |
+| `PROMPT` | What the agent is asked; its `/es-...` call is the scenario's skill |
+| `GIT` | `agent` or `user`, written to the project's `.es/config.env` |
+| `BASE`, `FILES` | Shared projects of `evals/bases/` and the files that differ from them |
+| `COMMITS`, `CHECKOUT`, `REMOTE` | Later commits by branch, the branch left checked out and the default branch of a remote |
+
+All reading of what an agent did is in `evals/checklib.py`. A check judges by what happened (files, git, records, what tools printed) whenever it can, and names in `needs` what it must read from the log. To run one check file on a kept project: `python3 evals/checklib.py <scenario.py> <project of a run>`.
 
 ## Files
 - evals/
+- tests/test_checklib.py
 - tests/test_evals.py
