@@ -257,8 +257,13 @@ class Scenarios(unittest.TestCase):
         self.addCleanup(CONFIG["clis"].pop, "no-output")
         output = self.judged("spec-related-doc", ["cat docs/billing.md docs/link-errors.md"], entry="no-output")[0]
         self.assertIn("FAIL " + check, output)
+        self.assertIn("PASS docs/link-errors.md is read", output)
         output = self.judged("init-remote-base", answer="Which language should I use?", entry="codex")[0]
         self.assertIn("FAIL asks nothing about git, the base branch or the language", output)
+
+    def test_background_is_not_measured_without_knowing_the_agents(self):
+        output = self.judged("code-test-subagents", outputs=["Started the task."], entry="agy")[0]
+        self.assertIn("UNMEASURED subagents run in the foreground", output)
 
     def test_every_scenario_is_checked_with_every_entry(self):
         for entry in CONFIG["clis"]:

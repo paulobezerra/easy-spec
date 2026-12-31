@@ -317,6 +317,7 @@ class Run:
         return ran
 
     def ran_in_background(self):
+        self.need("agent")  # a CLI that does not say who acted does not say how it launched them
         return any("Async agent launched" in output for output in self.of("output"))
 
     def slept(self):
