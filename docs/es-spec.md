@@ -12,6 +12,8 @@ The agent reads `.es/project.md` and the request, gets the rules of the types th
 
 Types: `new`, `improvement`, `bug`, `refactor`, `no-code` (documentation, prompt, configuration) and `general`.
 
+A question tool that gives back no answer (empty, skipped or only accepted, as with no screen) leaves the question open: the agent writes it in its final answer, chooses nothing and ends its turn.
+
 ### Documents as a shortcut
 After the rules, `spec` lists every document under `docs/`, subfolders included, sorted by path: path, title (first `#` heading) and the entries of its `## Files` section, as far as it has them. One that cannot be read shows only its path. With no document, nothing is added.
 

@@ -1,6 +1,6 @@
 # es-verify
 
-Specs: EAS-002, EAS-006, SPC-004
+Specs: EAS-002, EAS-006, SPC-004, SPC-006
 
 ## Purpose
 
@@ -50,6 +50,7 @@ With `GIT=user` only what is in the folder counts: no branch and no history is r
 - All problems are found before the answer and listed from the most serious, each with file, line and failing case. Behavior nobody asked for is mentioned apart.
 - A problem that an item of any backlog front already covers is only cited by that item's ID.
 - At the end, the other problems are asked about, one question per case, with the options below. The answer may differ per problem, and the description is passed on by the agent.
+- A question tool that gives back no answer (empty, skipped or only accepted, as with no screen) leaves the question open: the agent writes it in its final answer, chooses nothing and ends its turn.
 - In the backlog they go to the front `fixes` (`FIX-001` on), never to the front being worked on.
 
 ### The question at the end

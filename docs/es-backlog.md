@@ -1,6 +1,6 @@
 # es-backlog
 
-Specs: SPC-002, SPC-004
+Specs: SPC-002, SPC-004, SPC-006
 
 ## Purpose
 For whoever has requirements in a file, pasted text or something read through MCP: `es-backlog` turns them into backlog items, or lists where the items stand.
@@ -11,6 +11,7 @@ For whoever has requirements in a file, pasted text or something read through MC
 - One file per front in `.es/backlog/`, a front being a grouping the source itself makes; with none, one front named after the subject.
 - An item is `### <ID> — <title>` with what is wanted and why, and, when known, rules, limits, dependencies and what is missing. It has no acceptance criteria or tasks.
 - IDs of the source are kept; the others get the next free number of the front, such as `PAY-001`.
+- A question tool that gives back no answer (empty, skipped or only accepted, as with no screen) leaves the question open: the agent writes it in its final answer, chooses nothing and ends its turn.
 - Only contradictions and possible duplicates are asked, all at once. A vague item is written with what is missing; an evident duplicate becomes one item.
 - On an existing front, new items are added and changed ones updated under the same ID; other lines stay.
 - Only the backlog files written are committed. The answer lists the items, the merges and what was left out of the source and why, and ends with `es-spec <ID>`.

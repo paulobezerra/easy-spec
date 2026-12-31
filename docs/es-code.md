@@ -25,6 +25,7 @@ It also names, with path and title, the documents in `docs/` whose `## Files` se
 - Tests created in the delivery that only drove the implementation are deleted, temporary characterization tests included; existing and failing tests never are.
 - A criterion that cannot be proven as written stays `PENDING`, with what was observed. A test or command still running is not `PENDING`: it is waited for and its result recorded.
 - With any criterion `PENDING`, the final answer names each one, why, and what is missing.
+- A question tool that gives back no answer (empty, skipped or only accepted, as with no screen) leaves the question open: the agent writes it in its final answer, chooses nothing and ends its turn.
 
 ### Proof record
 One line per criterion:
