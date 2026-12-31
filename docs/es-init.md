@@ -1,6 +1,6 @@
 # es-init
 
-Specs: SPC-001, SPC-004
+Specs: SPC-001, SPC-004, SPC-006
 
 ## Purpose
 For whoever sets up easy-spec in a project: `es-init` writes `.es/project.md`, which the agents read, and `.es/config.env`, the values the tool decides by.

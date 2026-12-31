@@ -1,6 +1,6 @@
 # es-spec
 
-Specs: EAS-001, EAS-006, SPC-003, SPC-004
+Specs: EAS-001, EAS-006, SPC-003, SPC-004, SPC-006
 
 ## Purpose
 For whoever wants to specify work before doing it: `es-spec` turns a request or a backlog item into a short spec with testable acceptance criteria, tasks and waves.

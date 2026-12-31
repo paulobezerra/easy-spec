@@ -1,6 +1,6 @@
 # evals
 
-Specs: SPC-005
+Specs: SPC-005, SPC-006
 
 ## Purpose
 For whoever changes the skills: scenarios that run an agent in a throwaway project and say whether it behaved as the skills ask.

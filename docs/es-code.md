@@ -1,6 +1,6 @@
 # es-code
 
-Specs: EAS-001, SPC-003, SPC-004, SPC-005
+Specs: EAS-001, SPC-003, SPC-004, SPC-005, SPC-006
 
 ## Purpose
 For whoever has a spec: `es-code <ID>` implements it and records a proof for every acceptance criterion.
@@ -35,12 +35,12 @@ One line per criterion:
 | Command | `- C03: command npm run build -> exit 0` |
 | Not proven | `- C04: PENDING, reason` |
 
-`check <ID>` validates spec and record and lists what is pending. It refuses a `command` criterion recorded with anything else, such as the test that runs the command; a `PENDING` one passes.
+`check <ID>` validates spec and record and lists what is pending. It refuses every proof whose form `es-verify` refuses, such as a `command` criterion recorded with the test that runs the command, or a `prompt-eval` or test proof that does not start with a file or folder of the project; a `PENDING` one passes.
 
 ### Commit
 One commit for the whole spec, `<type>(<ID>): <message>`, with a Conventional Commits type and optional footers, only of the files named.
 
-- Nothing is committed when a file has structure problems, or when a record being committed cites a file or test that does not exist, or proves a `command` criterion without the command.
+- Nothing is committed when a file has structure problems, or when a record being committed cites a file or test that does not exist, or has a proof in a form `es-verify` refuses.
 - Nothing is committed either when a named file does not exist and git does not track it, or when files outside `.es/` are delivered for a spec without its `proofs.md`.
 - `PENDING` is reported, not refused.
 - With `GIT=user` the checks run and nothing is committed.
