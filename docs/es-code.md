@@ -36,7 +36,7 @@ One line per criterion:
 | Command | `- C03: command npm run build -> exit 0` |
 | Not proven | `- C04: PENDING, reason` |
 
-`check <ID>` validates spec and record and lists what is pending. It refuses every proof whose form `es-verify` refuses, such as a `command` criterion recorded with the test that runs the command, or a `prompt-eval` or test proof that does not start with a file or folder of the project; a `PENDING` one passes.
+`check <ID>` validates spec and record and lists what is pending. It refuses every proof whose form `es-verify` refuses, such as a `command` criterion recorded with the test that runs the command, a test proof that does not start with a file of the project, or a `prompt-eval` proof that does not start with a file or folder of it; a `PENDING` one passes.
 
 ### Commit
 One commit for the whole spec, `<type>(<ID>): <message>`, with a Conventional Commits type and optional footers, only of the files named.
