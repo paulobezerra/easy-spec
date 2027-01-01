@@ -46,7 +46,7 @@ One commit for the whole spec, `<type>(<ID>): <message>`, with a Conventional Co
 - `PENDING` is reported, not refused.
 - With `GIT=user` the checks run and nothing is committed.
 
-After a commit that includes `proofs.md`, the next step printed is `es-code <ID>` while a criterion is `PENDING`, and then `es-verify <ID>`, which is optional (see `es-verify.md`).
+After a commit that includes `proofs.md`, the next step printed is `es-code <ID>` while a criterion is `PENDING`, and then `es-verify <ID>`, which is optional (see `es-verify.md`). `commit --json` also gives that step in `next`, with `GIT=user` too; it is `null` when no step is named or the files were refused.
 
 ## Limits
 - It does not change the proof type or method the spec chose.
@@ -54,7 +54,9 @@ After a commit that includes `proofs.md`, the next step printed is `es-code <ID>
 ## Files
 - research/sources.md
 - skills/es-code/SKILL.md
+- skills/es-init/scripts/delivery.py
 - skills/es-init/scripts/es.py
+- skills/es-init/scripts/specs.py
 - skills/es-init/templates/proofs.md
 - skills/es-init/texts/code/api.md
 - skills/es-init/texts/code/base.md

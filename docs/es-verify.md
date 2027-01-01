@@ -82,7 +82,9 @@ Only the documents written are committed, as `docs: ...`. With `GIT=user` nothin
 - Without git there is no list of uncovered files.
 
 ## Files
+- skills/es-init/scripts/documents.py
 - skills/es-init/scripts/es.py
+- skills/es-init/scripts/verify.py
 - skills/es-init/templates/document.md
 - skills/es-init/texts/verify/base.md
 - skills/es-verify/SKILL.md
