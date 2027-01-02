@@ -168,6 +168,20 @@ class Profile(unittest.TestCase):
             self.assertEqual([line for line in part if line], ["Not read: profile.py reads only Claude Code logs."])
         self.assertIn("| code | 1 |", "\n".join(section(text, "planted-defect-easy-spec-claude")))
 
+    def test_call_without_id_and_messages_without_usage_are_read(self):
+        message = {"id": "a", "usage": {}, "content": [
+            {"type": "tool_use", "name": "Bash", "input": {"command": "python3 x/es.py start A-1"}}]}
+        log = [{"type": "assistant", "message": message},
+               {"type": "result", "usage": {"input_tokens": 1500000}}]
+        text = self.profile({"planted-defect-easy-spec-claude": "\n".join(map(json.dumps, log))})
+        self.assertIn("| code | 1 | 0.0 | 1.50 | 1 / 0 | " + "0 / 0 | " * 6 + "0 | 0 |", text)
+        self.assertIn("Tool calls (1): start A-1\n", text)
+
+    def test_event_with_a_text_message_is_ignored(self):
+        denied = json.dumps({"type": "system", "subtype": "permission_denied", "message": "Denied"})
+        text = self.profile({"planted-defect-easy-spec-claude": denied + "\n" + self.turn})
+        self.assertIn("| code | 1 |", text)
+
 
 NOBODY = "\nNobody will answer questions: when something is open, take your recommended option. "
 

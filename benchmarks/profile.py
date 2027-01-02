@@ -60,7 +60,8 @@ def stage(path):
             result = e
         if e.get('parent_tool_use_id'):
             continue
-        content = (e.get('message') or {}).get('content')
+        message = e.get('message')  # a text in some system events
+        content = message.get('content') if isinstance(message, dict) else None
         if e.get('type') == 'assistant':
             m = e['message']
             if m['id'] not in turns:
@@ -86,9 +87,9 @@ def stage(path):
             command = b['input'].get('command', '')
             tests += len(TESTS.findall(command.split('<<')[0]))
             reads.update(files_read(b['name'], b['input']))
-            calls += [(c, errors.get(b['id'], False)) for c in checklib.tool_calls(command)]
+            calls += [(c, errors.get(b.get('id'), False)) for c in checklib.tool_calls(command)]
         rows.append((found or {'closing'}, size + u.get('output_tokens', 0)))
-    scale = total / sum(n for _, n in rows) if rows and total else 1
+    scale = total / sum(n for _, n in rows) if total and sum(n for _, n in rows) else 1
     by_turns, by_tokens = collections.Counter(), collections.Counter()
     for found, n in rows:
         for kind in found:

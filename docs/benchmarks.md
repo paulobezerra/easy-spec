@@ -1,6 +1,6 @@
 # benchmarks
 
-Specs: EAS-003, SPC-005
+Specs: EAS-003, SPC-005, FIX-001
 
 ## Purpose
 For whoever maintains easy-spec: measures it with Claude Code, Codex and Antigravity and compares it with SDD Lite, Spec Kit and OpenSpec, on the scenarios, hidden tests, models and limits of the 2026-12-28 measurement made in sdlc-lite.
