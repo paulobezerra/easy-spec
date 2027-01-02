@@ -6,7 +6,7 @@ For whoever runs coding agents from Python in this repository (evals and benchma
 ## Behavior
 
 ### A call
-`agentcli.call(cli, prompt, model, permission, ...)` runs one request and returns `status`, `answer`, `questions`, `actions` and `error`. Optional arguments give the working folder, the time limit (180 s), the effort, whether to continue the last session of the folder, the environment and a home folder of its own.
+`agentcli.call(cli, prompt, model, permission, ...)` runs one request and returns `status`, `answer`, `questions`, `actions` and `error`. Optional arguments give the working folder, the time limit (180 s), the effort, whether to continue the last session of the folder (Claude Code only; the others start a new session), the environment and a home folder of its own.
 
 | Status | Meaning |
 |---|---|
