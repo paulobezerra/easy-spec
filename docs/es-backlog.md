@@ -1,6 +1,6 @@
 # es-backlog
 
-Specs: SPC-002, SPC-004, SPC-006
+Specs: SPC-002, SPC-004, SPC-006, FIX-001
 
 ## Purpose
 For whoever has requirements in a file, pasted text or something read through MCP: `es-backlog` turns them into backlog items, or lists where the items stand.
@@ -24,7 +24,7 @@ For whoever has requirements in a file, pasted text or something read through MC
 | `no-spec` | No spec yet |
 | `spec` | Spec without a proof record |
 | `pending` | Criteria without proof, listed |
-| `proven` | Every criterion has a proof line |
+| `proven` | Every criterion has a proof. A line with no proof or with `PENDING` does not count |
 | `unreadable` | The spec or record could not be read |
 
 Asking for the status changes nothing.
@@ -35,4 +35,6 @@ Asking for the status changes nothing.
 ## Files
 - skills/es-backlog/SKILL.md
 - skills/es-init/scripts/backlog.py
+- skills/es-init/scripts/specs.py
 - skills/es-init/templates/backlog.md
+- tests/test_es.py
