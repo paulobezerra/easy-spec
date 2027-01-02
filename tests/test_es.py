@@ -375,6 +375,13 @@ class Backlog(EsCase):
         items = self.js("backlog", "pay")[1]["items"]
         self.assertEqual([i["status"] for i in items], ["no-spec", "spec", "pending", "proven"])
 
+    def test_line_with_no_proof_does_not_prove_its_criterion(self):
+        self.write(".es/backlog/pay.md", "# B\n\n## Items\n\n### P-1 — item\n")
+        self.spec("P-1")
+        self.proofs("- C01:", "- C02: ``", item_id="P-1")
+        item = self.js("backlog", "pay")[1]["items"][0]
+        self.assertEqual((item["status"], item["pending"]), ("pending", ["C01", "C02"]))
+
 
 class Git(RepoCase):
     def spec_on_branch(self, item_id, title="x"):

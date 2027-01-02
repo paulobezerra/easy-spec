@@ -189,9 +189,9 @@ def listed_criteria(lines):
 
 
 def proven_codes(lines):
-    """The codes a backlog status counts as proven: any line with something after the code that does
-    not start with PENDING."""
-    return {name for _, name, proof, rest in proof_lines(lines) if rest and not PENDING.match(proof or rest)}
+    """The codes a backlog status counts as proven: any line with a proof that does not start with
+    PENDING."""
+    return {name for _, name, proof, _ in proof_lines(lines) if proof and not PENDING.match(proof)}
 
 
 def used_types(text):

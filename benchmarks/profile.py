@@ -86,9 +86,9 @@ def stage(path):
             command = b['input'].get('command', '')
             tests += len(TESTS.findall(command.split('<<')[0]))
             reads.update(files_read(b['name'], b['input']))
-            calls += [(c, errors.get(b['id'], False)) for c in checklib.tool_calls(command)]
+            calls += [(c, errors.get(b.get('id'), False)) for c in checklib.tool_calls(command)]
         rows.append((found or {'closing'}, size + u.get('output_tokens', 0)))
-    scale = total / sum(n for _, n in rows) if rows and total else 1
+    scale = total / sum(n for _, n in rows) if total and sum(n for _, n in rows) else 1
     by_turns, by_tokens = collections.Counter(), collections.Counter()
     for found, n in rows:
         for kind in found:
