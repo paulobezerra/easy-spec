@@ -177,6 +177,11 @@ class Profile(unittest.TestCase):
         self.assertIn("| code | 1 | 0.0 | 1.50 | 1 / 0 | " + "0 / 0 | " * 6 + "0 | 0 |", text)
         self.assertIn("Tool calls (1): start A-1\n", text)
 
+    def test_event_with_a_text_message_is_ignored(self):
+        denied = json.dumps({"type": "system", "subtype": "permission_denied", "message": "Denied"})
+        text = self.profile({"planted-defect-easy-spec-claude": denied + "\n" + self.turn})
+        self.assertIn("| code | 1 |", text)
+
 
 NOBODY = "\nNobody will answer questions: when something is open, take your recommended option. "
 

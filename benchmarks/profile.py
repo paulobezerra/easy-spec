@@ -60,7 +60,8 @@ def stage(path):
             result = e
         if e.get('parent_tool_use_id'):
             continue
-        content = (e.get('message') or {}).get('content')
+        message = e.get('message')  # a text in some system events
+        content = message.get('content') if isinstance(message, dict) else None
         if e.get('type') == 'assistant':
             m = e['message']
             if m['id'] not in turns:
