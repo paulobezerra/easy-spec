@@ -1,7 +1,5 @@
 # Proofs: EAS-003
 
-The dry-run tests need `BENCH_DRY=1` (Docker, no tokens).
-
 - C01: tests/test_benchmarks.py - Cells.test_nine_cells_by_default_from_the_cheapest_scenario, Calls.test_model_of_each_cli, Calls.test_each_step_takes_the_full_permission_and_the_plan_step_the_plan_one, tests/test_agentcli.py - Commands.test_benchmark
 - C02: tests/test_benchmarks.py - States.test_es_verify_is_counted_apart
 - C03: tests/test_benchmarks.py - Stages.test_easy_spec_step_that_delivers_nothing_gets_no_fixed_reply
