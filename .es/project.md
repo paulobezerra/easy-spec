@@ -17,7 +17,7 @@ Spec-driven development skills for coding agents, installed together with `npx s
 - The skills in use are the globally installed copy; make every change in `skills/` of this repository, never in the installed copy.
 
 ## Checks
-python3 -m unittest discover -s tests
+python3 tests/run.py
 
 ## Test requirements
 none

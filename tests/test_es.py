@@ -1,111 +1,24 @@
 """Tool tests. They run the tool where it is installed from: inside es-init."""
 
-import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-
-PROJECT = """# Project: demo
-
-## Context
-A demo.
-
-## Practices
-None special.
-
-## Checks
-true
-
-## Test requirements
-none
-"""
-
-KEYS = ("GIT", "BASE_BRANCH", "VERIFY_DOCS", "ARTIFACT_LANGUAGE")
+from support import COMMANDS, PROJECT, SKILLS, SPEC, EsCase, RepoCase, config, temporary_folder
 
 
-def config(**values):
-    merged = {"GIT": "user", "BASE_BRANCH": "main", "VERIFY_DOCS": "no",
-              "ARTIFACT_LANGUAGE": "en", **values}
-    return "".join(f"{key}={merged[key]}\n" for key in KEYS)
-
-
-SPEC = """# {id} — Short links
-
-## Objective
-Shorten links.
-
-## Context
-Demo.
-
-## Acceptance criteria
-- C01 [api] POST /links with invalid url -> 400
-- C02 [unit] two equal urls -> same code
-
-## Tasks
-- T01 (C01, C02): add the endpoint
-
-## Waves
-1. T01
-"""
-
-# Both criteria proven by a command, for the tests that record one.
-COMMANDS = SPEC.replace("[api]", "[command]").replace("[unit]", "[command]")
-
-
-class Base(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name).resolve()
-
-    def es(self, *args, cwd=None):
-        script = REPO / "skills" / "es-init" / "scripts" / "es.py"
-        return subprocess.run([sys.executable, str(script), *args], cwd=cwd or self.root,
-                              capture_output=True, text=True, encoding="utf-8")
-
-    def js(self, *args, **kwargs):
-        result = self.es(*args, "--json", **kwargs)
-        self.assertNotIn("Traceback", result.stderr)
-        return result.returncode, json.loads(result.stdout)
-
-    def write(self, name, text, encoding="utf-8"):
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(text.encode(encoding))
-        return path
-
-    def project(self, **values):
-        """An initialized project: project.md and config.env."""
-        self.write(".es/project.md", PROJECT)
-        self.write(".es/config.env", config(**values))
-
-    def spec(self, item_id="SPC-001", text=None):
-        return self.write(f".es/specs/{item_id}/spec.md", text or SPEC.format(id=item_id))
-
-    def proofs(self, *lines, item_id="SPC-001"):
-        return self.write(f".es/specs/{item_id}/proofs.md",
-                          f"# Proofs: {item_id}\n\n" + "".join(f"{line}\n" for line in lines))
-
-    def messages(self, data):
-        return " | ".join(e["message"] for e in data["errors"])
-
-    def make_spec(self, *args, kind="new", title="Short links"):
-        return self.js("new", "spec", "--type", kind, "--title", title, *args)
-
-
-class Config(Base):
+class Config(EsCase):
     ARGS = ("GIT=agent", "BASE_BRANCH=main", "VERIFY_DOCS=no", "ARTIFACT_LANGUAGE=en")
 
     def stored(self):
         return (self.root / ".es/config.env").read_text(encoding="utf-8")
 
-    def test_config_creates_the_five_lines_in_order(self):  # four now; SPC-001's proof cites this name
+    def test_config_writes_the_four_keys_in_order(self):
         self.assertEqual(self.es("config", *self.ARGS).returncode, 0)
         self.assertEqual(self.stored(), "".join(f"{line}\n" for line in self.ARGS))
         self.assertEqual(self.es("check", ".es/config.env").returncode, 0)
@@ -198,10 +111,10 @@ class Config(Base):
         self.assertIn(line, self.es("new", "project").stdout.splitlines())
 
 
-class Context(Base):
+class Context(EsCase):
     def test_every_parameter_of_each_skill_answers(self):
         for command in ("spec", "code"):
-            folder = REPO / "skills/es-init/texts" / command
+            folder = SKILLS / "es-init/texts" / command
             names = [p.stem for p in folder.glob("*.md") if p.stem != "base"]
             result = self.es(command, *names, "git")  # "git" is accepted and ignored
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -226,7 +139,7 @@ class Context(Base):
         self.assertIn("## Bug", self.es("spec", "fix").stdout)
 
 
-class Files(Base):
+class Files(EsCase):
     def test_new_never_overwrites(self):
         self.write(".es/config.env", config())
         self.assertEqual(self.es("new", "project").returncode, 0)
@@ -288,7 +201,7 @@ class Files(Base):
             self.assertIn(expected, shown)
 
 
-class TaskTypes(Base):
+class TaskTypes(EsCase):
     def start(self, tasks, waves="1. T01, T02, T03"):
         self.project()
         self.spec(text=SPEC.format(id="SPC-001").replace("- T01 (C01, C02): add the endpoint", tasks)
@@ -322,7 +235,7 @@ class TaskTypes(Base):
         self.assertEqual(self.js("check", "SPC-001")[0], 1)
 
 
-class Check(Base):
+class Check(EsCase):
     def test_valid_spec_with_loose_formatting(self):
         text = SPEC.format(id="SPC-001").replace("- C01 [api]", "* **C1** [API]").replace(
             "same code", "\n  same code").replace("(C01, C02)", "(C01-C02)").replace("-> 400", "→ 400")
@@ -412,7 +325,7 @@ class Check(Base):
         self.assertIn("C05 is not a criterion", found)
 
 
-class Reading(Base):
+class Reading(EsCase):
     """Defects found while reading files in sdlc-lite (items 010, 013 and 016)."""
 
     def front(self, body):
@@ -451,7 +364,7 @@ class Reading(Base):
         self.assertIn("UTF-8", self.messages(data))
 
 
-class Backlog(Base):
+class Backlog(EsCase):
     def test_status_of_each_item(self):
         self.write(".es/backlog/pay.md", "# B\n\n## Items\n\n" +
                    "".join(f"### P-{n} — item\n\n" for n in (1, 2, 3, 4)))
@@ -463,34 +376,7 @@ class Backlog(Base):
         self.assertEqual([i["status"] for i in items], ["no-spec", "spec", "pending", "proven"])
 
 
-class Git(Base):
-    def git(self, *args, cwd=None):
-        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
-                   GIT_COMMITTER_EMAIL="t@t", GIT_CONFIG_GLOBAL=os.devnull)
-        return subprocess.run(["git", *args], cwd=cwd or self.root, env=env, capture_output=True,
-                              text=True, check=True).stdout.strip()
-
-    def identify(self):
-        self.git("config", "user.name", "t")
-        self.git("config", "user.email", "t@t")
-
-    def repo(self, owner="agent", commit=True, **values):
-        self.git("init", "-q", "-b", "main")
-        self.identify()
-        self.write("app.txt", "one\n")
-        self.git("add", "app.txt")
-        self.git("commit", "-qm", "start")
-        self.project(GIT=owner, **values)
-        if commit:
-            self.git("add", ".es")
-            self.git("commit", "-qm", "init")
-
-    def current(self):
-        return self.git("branch", "--show-current")
-
-    def make(self, item_id="SPC-001", kind="new", title="Short links"):
-        return self.make_spec("--id", item_id, kind=kind, title=title)
-
+class Git(RepoCase):
     def spec_on_branch(self, item_id, title="x"):
         """What es-spec leaves behind: a committed spec on its own branch, and main checked out."""
         self.make(item_id, title=title)
@@ -617,9 +503,10 @@ class Git(Base):
         self.assertIn("GIT must be agent or user", self.messages(data))
         self.assertFalse((self.root / ".es/specs/A-1").exists())
 
-    def test_no_branch_or_file_when_branching_fails(self):
+    def test_a_base_without_the_setup_committed_stops_with_no_branch_or_file(self):
         self.repo(commit=False)
         self.assertEqual(self.make("A-1")[0], 1)
+        self.assertEqual(self.current(), "main")
         self.assertFalse((self.root / ".es/specs/A-1").exists())
 
     def test_branch_starts_from_local_base_not_origin(self):
@@ -633,11 +520,6 @@ class Git(Base):
         self.assertTrue((self.root / ".es/project.md").is_file())
         self.assertEqual((self.root / "app.txt").read_text(), "edited\n")
         self.assertEqual(self.current(), "feature/SPC-001-short-links")
-
-    def test_stops_when_neither_has_the_project_file(self):
-        self.repo(commit=False)
-        self.assertEqual(self.make("A-1")[0], 1)
-        self.assertEqual(self.current(), "main")
 
     def test_git_refusal_is_shown_and_nothing_changes(self):
         self.repo()
@@ -664,12 +546,11 @@ class Git(Base):
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
 
     def remote(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.git("init", "-q", "--bare", "-b", "main", folder.name)
-        self.git("remote", "add", "origin", folder.name)
+        folder = str(temporary_folder(self))
+        self.git("init", "-q", "--bare", "-b", "main", folder)
+        self.git("remote", "add", "origin", folder)
         self.git("push", "-q", "origin", "main")
-        return folder.name
+        return folder
 
     def push_ahead(self, url, name, text="x\n"):
         """A commit on the remote's main that this project has not fetched."""
@@ -762,48 +643,37 @@ class Git(Base):
         self.assertIn("Go to its branch or update with git pull", data["errors"][0]["fix"])
         self.assertEqual((self.branches(), self.current()), (["main"], "main"))
 
-    def commit(self, *files, kind="feat", item_id="FUN-001", message="expire links after 30 days"):
-        ident = ["--id", item_id] if item_id else []
-        return self.js("commit", "--type", kind, *ident, "--message", message, *files)
-
     def committed(self):
         return sorted(self.git("show", "--name-only", "--format=", "HEAD").split())
 
     def test_commit_message_follows_conventional_commits(self):
         self.repo()
         self.write("a.txt", "a")
-        self.assertEqual(self.commit("a.txt")[0], 0)
+        self.assertEqual(self.commit_files("a.txt")[0], 0)
         self.assertEqual(self.git("log", "-1", "--format=%s"), "feat(FUN-001): expire links after 30 days")
         self.write("b.txt", "b")
-        self.commit("b.txt", kind="chore", item_id=None, message="set up easy-spec")
+        self.commit_files("b.txt", kind="chore", item_id=None, message="set up easy-spec")
         self.assertEqual(self.git("log", "-1", "--format=%s"), "chore: set up easy-spec")
-        self.assertEqual(self.commit("b.txt", kind="nope")[0], 1)
-
-    def test_committing_a_spec_shows_the_next_step(self):
-        self.repo()
-        self.spec("A-1")
-        code, data = self.js("commit", "--type", "docs", "--id", "A-1", "--message", "add spec",
-                             ".es/specs/A-1/spec.md")
-        self.assertIn("Next step: es-code A-1", data["message"])
+        self.assertEqual(self.commit_files("b.txt", kind="nope")[0], 1)
 
     def test_commit_checks_the_structure_first(self):
         self.repo()
         self.spec("A-1", SPEC.format(id="A-1").replace("1. T01", "1. T09"))
         head = self.git("rev-parse", "HEAD")
-        code, data = self.commit(".es/specs/A-1/spec.md", item_id="A-1")
+        code, data = self.commit_files(".es/specs/A-1/spec.md", item_id="A-1")
         self.assertEqual(code, 1)
         self.assertIn("T09", self.messages(data))
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
         self.spec("A-1", COMMANDS.format(id="A-1"))
         self.proofs("- C01: command true -> 0", "- C02: PENDING, x", item_id="A-1")
-        code, data = self.commit(".es/specs/A-1/spec.md", ".es/specs/A-1/proofs.md", item_id="A-1")
+        code, data = self.commit_files(".es/specs/A-1/spec.md", ".es/specs/A-1/proofs.md", item_id="A-1")
         self.assertEqual((code, data["pending"]), (0, ["C02"]))
 
     def test_signature_goes_in_the_footer(self):
         self.repo()
         self.write("a.txt", "a")
         line = "Co-Authored-By: A Model <noreply@example.com>"
-        self.assertEqual(self.commit("a.txt", message=f"x {line}")[0], 1)
+        self.assertEqual(self.commit_files("a.txt", message=f"x {line}")[0], 1)
         code = self.js("commit", "--type", "fix", "--message", "x", "--footer", line, "a.txt")[0]
         self.assertEqual(code, 0)
         self.assertEqual(self.git("log", "-1", "--format=%s|%b").strip(), f"fix: x|{line}")
@@ -818,15 +688,15 @@ class Git(Base):
         self.git("add", "staged.txt")
         self.write("app.txt", "user edit\n")
         self.write("mine.txt", "m")
-        code, data = self.commit("mine.txt", "gone.txt", "never-existed.txt")
+        code, data = self.commit_files("mine.txt", "gone.txt", "never-existed.txt")
         self.assertEqual((code, data["commit"]), (1, None), data)
         self.assertIn("never-existed.txt", data["message"])
-        code, data = self.commit("mine.txt", "gone.txt")
+        code, data = self.commit_files("mine.txt", "gone.txt")
         self.assertEqual(code, 0, data)
         self.assertEqual(self.committed(), ["gone.txt", "mine.txt"])
         self.assertEqual(self.git("diff", "--cached", "--name-only"), "staged.txt")
         self.assertIn("app.txt", self.git("diff", "--name-only"))
-        self.assertEqual(self.commit(".")[0], 1)
+        self.assertEqual(self.commit_files(".")[0], 1)
 
     def test_commit_stops_on_a_hook_and_never_skips_it(self):
         self.repo()
@@ -834,7 +704,7 @@ class Git(Base):
         hook.chmod(0o755)
         head = self.git("rev-parse", "HEAD")
         self.write("a.txt", "a")
-        code, data = self.commit("a.txt")
+        code, data = self.commit_files("a.txt")
         self.assertEqual(code, 1)
         self.assertIn("lint failed", self.messages(data))
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
@@ -843,7 +713,7 @@ class Git(Base):
         self.git("init", "-q", "-b", "main")
         self.identify()
         self.project(GIT="agent")
-        self.assertEqual(self.commit(".es/project.md", ".es/config.env", kind="chore", item_id=None)[0], 0)
+        self.assertEqual(self.commit_files(".es/project.md", ".es/config.env", kind="chore", item_id=None)[0], 0)
 
     def test_ids_and_status_see_specs_on_other_branches(self):
         self.repo()
@@ -855,9 +725,7 @@ class Git(Base):
         self.write(".es/backlog/s.md", "# B\n\n## Items\n\n### SPC-001 — x\n")
         self.assertEqual(self.js("backlog")[1]["items"][0]["status"], "spec")
 
-class TitledFolders(Base):
-    git, identify, repo = Git.git, Git.identify, Git.repo
-    current, make, commit = Git.current, Git.make, Git.commit
+class TitledFolders(RepoCase):
 
     def filled(self, folder, item_id):
         self.write(f".es/specs/{folder}/spec.md", SPEC.format(id=item_id))
@@ -906,7 +774,7 @@ class TitledFolders(Base):
                 self.assertEqual(self.js("check", "SPC-001")[1]["pending"], ["C01", "C02"])
                 item = self.js("backlog")[1]["items"][0]
                 self.assertEqual((item["status"], item["pending"]), ("pending", ["C01", "C02"]))
-                code, data = self.commit(data["proofs"], item_id="SPC-001")
+                code, data = self.commit_files(data["proofs"], item_id="SPC-001")
                 self.assertEqual((code, data["pending"]), (0, ["C01", "C02"]))
 
     def test_committing_a_new_spec_names_only_the_id(self):
@@ -914,7 +782,7 @@ class TitledFolders(Base):
         file = self.make_spec("--id", "SPC-001")[1]["file"]
         self.filled("SPC-001-short-links", "SPC-001")
         for item_id in ("SPC-001", None):
-            code, data = self.commit(file, kind="docs", item_id=item_id, message=f"add spec {item_id}")
+            code, data = self.commit_files(file, kind="docs", item_id=item_id, message=f"add spec {item_id}")
             self.assertEqual(code, 0, data)
             self.assertIn("Next step: es-code SPC-001\n", data["message"])
             self.write(file, SPEC.format(id="SPC-001") + "\n")
@@ -955,10 +823,8 @@ class TitledFolders(Base):
         self.assertEqual((code, data["branch"], data["file"]),
                          (0, "feature/FUN-own", ".es/specs/FUN-own/spec.md"), data)
 
-class Verify(Base):
+class Verify(RepoCase):
     """es-verify: scope, proofs, documents and the next step, as `verify`, `doc`, `check` and `commit` see them."""
-
-    git, identify, repo, current = Git.git, Git.identify, Git.repo, Git.current
 
     def commit(self, message, date=None):
         self.git("add", "-A")
@@ -1492,26 +1358,38 @@ class Verify(Base):
         code, output = commit("app.py", record)
         self.assertEqual(code, 0, "a deleted file is part of the delivery: " + output)
 
-    def test_next_step_after_each_commit(self):
-        self.repo()
-        self.spec(text=COMMANDS.format(id="SPC-001"))
-        self.proofs("- C01: command true", "- C02: command true")
-        data = self.js("commit", "--type", "feat", "--id", "SPC-001", "--message", "m",
-                       ".es/specs/SPC-001/spec.md", ".es/specs/SPC-001/proofs.md")[1]
-        first = data["message"].split("\nARTIFACT_LANGUAGE")[0]
-        self.assertTrue(first.endswith("Next step: es-verify SPC-001"), first)
-        self.spec("SPC-002", COMMANDS.format(id="SPC-002"))
+    def test_the_next_step_is_in_the_message_and_in_the_json(self):
         for owner in ("agent", "user"):
-            self.es("config", f"GIT={owner}")
-            self.proofs("- C01: command true", "- C02: PENDING, no token")
-            data = self.js("commit", "--type", "feat", "--id", "SPC-001", "--message", "m",
-                           ".es/specs/SPC-001/proofs.md")[1]
-            first = data["message"].split("\nARTIFACT_LANGUAGE")[0]
-            self.assertTrue(first.endswith("PENDING: C02. Next step: es-code SPC-001"), first)
-        self.es("config", "GIT=agent")
-        data = self.js("commit", "--type", "docs", "--id", "SPC-002", "--message", "add spec",
-                       ".es/specs/SPC-002/spec.md")[1]
-        self.assertTrue(data["message"].split("\nARTIFACT_LANGUAGE")[0].endswith("Next step: es-code SPC-002"))
+            with self.subTest(owner):
+                self.setUp()
+                self.repo(owner)
+                self.spec(text=COMMANDS.format(id="SPC-001"))
+                self.write("new.txt", "x")
+                spec, record = ".es/specs/SPC-001/spec.md", ".es/specs/SPC-001/proofs.md"
+
+                def commit(kind, *files, item_id=None):
+                    data = self.commit_files(*files, kind=kind, item_id=item_id, message="m")[1]
+                    first = data["message"].split("\nARTIFACT_LANGUAGE")[0]
+                    if data["next"]:
+                        self.assertTrue(first.endswith(f"Next step: {data['next']}"), data)
+                    else:
+                        self.assertNotIn("Next step", data["message"])
+                    self.assertEqual(set(data) - {"files", "errors"},
+                                     {"ok", "commit", "action", "pending", "next", "message"})
+                    return data["next"], first
+
+                self.assertEqual(commit("docs", spec)[0], "es-code SPC-001")
+                self.spec("SPC-002", COMMANDS.format(id="SPC-002"))
+                self.assertEqual(commit("docs", ".es/specs/SPC-002/spec.md", item_id="SPC-002")[0], "es-code SPC-002")
+                self.proofs("- C01: command true", "- C02: PENDING, no token")
+                step, message = commit("feat", record, item_id="SPC-001")
+                self.assertEqual(step, "es-code SPC-001")
+                self.assertTrue(message.endswith("PENDING: C02. Next step: es-code SPC-001"), message)
+                self.proofs("- C01: command true", "- C02: command true")
+                self.spec(text=COMMANDS.format(id="SPC-001") + "\n")  # changed, to be committed with the record
+                self.assertEqual(commit("feat", spec, record)[0], "es-verify SPC-001")
+                self.assertIsNone(commit("chore", "new.txt")[0])
+                self.assertIsNone(commit("chore", "never-existed.txt")[0])
 
     def test_check_and_commit_refuse_the_proof_forms_verify_refuses(self):
         self.repo()
@@ -1559,7 +1437,21 @@ class Verify(Base):
         self.assertEqual(code, 0, data)
 
 
-class Documents(Base):
+class Installed(EsCase):
+    def test_the_copied_skills_leave_no_pycache_in_the_project(self):
+        shutil.copytree(SKILLS, self.root / ".claude/skills", ignore=shutil.ignore_patterns("__pycache__"))
+        tool = str(self.root / ".claude/skills/es-init/scripts/es.py")
+        environment = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+        for args in (("config", "GIT=user", "BASE_BRANCH=main", "VERIFY_DOCS=yes", "ARTIFACT_LANGUAGE=en"),
+                     ("new", "project"), ("spec", "bug"), ("new", "spec", "--type", "bug", "--title", "t"),
+                     ("start", "SPC-001"), ("check", "SPC-001"), ("backlog",), ("verify",)):
+            done = subprocess.run([sys.executable, tool, *args], cwd=self.root, env=environment,
+                                  capture_output=True, text=True)
+            self.assertNotIn("Traceback", done.stderr, args)
+        self.assertEqual(list(self.root.rglob("__pycache__")), [])
+
+
+class Documents(EsCase):
     """docs/ as a shortcut to the code: listed by `spec`, crossed with the cited files by `start`."""
 
     def output(self, *args):
@@ -1640,22 +1532,20 @@ class Documents(Base):
 class QuestionsRule(unittest.TestCase):
     """The rule for a question nobody answered is one text, which every skill asks the tool for."""
 
-    SKILLS = Path(__file__).resolve().parent.parent / "skills"
-
     def test_every_skill_asks_the_tool_for_it(self):
-        for skill in sorted(self.SKILLS.glob("*/SKILL.md")):
+        for skill in sorted(SKILLS.glob("*/SKILL.md")):
             with self.subTest(skill.parent.name):
                 self.assertIn("scripts/es.py help questions", skill.read_text(encoding="utf-8"))
 
     def test_the_tool_prints_it_with_no_project_set_up(self):
         with tempfile.TemporaryDirectory() as folder:
-            done = subprocess.run([sys.executable, str(self.SKILLS / "es-init" / "scripts" / "es.py"), "help", "questions"],
+            done = subprocess.run([sys.executable, str(SKILLS / "es-init" / "scripts" / "es.py"), "help", "questions"],
                                   cwd=folder, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0)
         self.assertIn("saying that you asked is not asking", done.stdout)
 
     def test_no_other_text_copies_it(self):
-        copies = [str(p.relative_to(self.SKILLS)) for p in sorted(self.SKILLS.rglob("*.md"))
+        copies = [str(p.relative_to(SKILLS)) for p in sorted(SKILLS.rglob("*.md"))
                   if re.search("(?i)no screen|saying that you asked", p.read_text(encoding="utf-8"))]
         self.assertEqual(copies, ["es-init/texts/help/questions.md"])
 

@@ -1,6 +1,5 @@
 """Benchmark tests. No model is used and no token is spent."""
 
-import importlib.util
 import json
 import os
 import subprocess
@@ -11,35 +10,18 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-REPO = Path(__file__).resolve().parent.parent
-BENCH = REPO / "benchmarks"
-CLIS = ("claude", "codex", "agy")
+from support import BENCH, CLIS, load, section, temporary_folder
+
+import agentcli
+
 SCENARIOS = ("planted-defect", "improvement", "new-application")
 MODELS = {"claude": "claude-haiku-5-5", "codex": "gpt-6-luna", "agy": "gemini-4-hydrogen-medium"}
 
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-evals = load("evals_run", REPO / "evals/run.py")
 sys.path.insert(0, str(BENCH))
 report = load("bench_report", BENCH / "report.py")
 cell = load("bench_cell", BENCH / "docker/cell.py")
 run = load("bench_run", BENCH / "run.py")
 REFERENCE = json.loads((BENCH / "reference-2026-12-28.json").read_text())
-
-
-class Transcript(unittest.TestCase):
-    def test_incomplete_line_is_ignored(self):
-        call = {"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}]}}
-        result = {"type": "result", "result": "done"}
-        text = json.dumps(call) + "\n" + json.dumps(result) + '\n{"type":"res'
-        self.assertEqual(evals.read_transcript(text), (["ls"], result))
 
 
 class Measure(unittest.TestCase):
@@ -69,10 +51,6 @@ def recorded_cells(times=1, verify_times=2):
             "with_verify": state(verify_times), "model": conditions["models"][run["cli"]],
             "cli_version": conditions["cli_versions"][run["cli"]], "image": conditions["image"]}
     return cells
-
-
-def section(text, title):
-    return text.split(f"## {title}\n")[1].split("\n## ")[0].splitlines()
 
 
 class Report(unittest.TestCase):
@@ -200,19 +178,12 @@ class Calls(unittest.TestCase):
     def test_model_of_each_cli(self):
         self.assertEqual(json.loads((BENCH / "config.json").read_text()), MODELS)
 
-    def test_command_of_each_cli(self):
-        claude = ["claude", "-p", "P", "--model", "M", "--output-format", "stream-json", "--verbose",
-                  "--disallowedTools", "WebSearch,WebFetch"]
-        for fresh, continued in ((True, []), (False, ["--continue"])):
-            self.assertEqual(cell.command("claude", "M", "P", "code", fresh),
-                             claude + ["--dangerously-skip-permissions"] + continued)
-        self.assertEqual(cell.command("claude", "M", "P", "plan", True), claude + ["--permission-mode", "plan"])
-        self.assertEqual(cell.command("codex", "M", "P", "code", True),
-                         ["codex", "exec", "--json", "--dangerously-bypass-approvals-and-sandbox",
-                          "--skip-git-repo-check", "--web-search", "disabled", "-m", "M", "P"])
-        self.assertEqual(cell.command("agy", "M", "P", "code", True),
-                         ["agy", "-p", "P", "--model", "M", "--output-format", "stream-json",
-                          "--dangerously-skip-permissions"])
+    def test_each_step_takes_the_full_permission_and_the_plan_step_the_plan_one(self):
+        for cli in CLIS:
+            self.assertEqual(cell.command(cli, "M", "P", "code", True), agentcli.command(cli, "P", "M", "full"))
+        self.assertEqual(cell.command("claude", "M", "P", "plan", True), agentcli.command("claude", "P", "M", "plan"))
+        self.assertEqual(cell.command("claude", "M", "P", "implement", False),
+                         agentcli.command("claude", "P", "M", "full", continued=True))
 
     def test_prompts_of_easy_spec(self):
         context = ("A billing dashboard with Next.js, TypeScript, and PostgreSQL; unit tests with node --test. "
@@ -372,9 +343,7 @@ class Stages(unittest.TestCase):
 
 class Delivered(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.ws = Path(tmp.name)
+        self.ws = temporary_folder(self)
 
     def delivered(self, stage, events=()):
         return cell.delivered("claude", stage, list(events), self.ws)
@@ -394,19 +363,6 @@ class Delivered(unittest.TestCase):
         self.write(".es/specs/SPC-001-x/proofs.md", "- C01: test_fees.py\n")
         self.assertTrue(self.delivered("spec") and self.delivered("code"))
         self.assertTrue(self.delivered("verify", [{"type": "result", "result": "No problems."}]))
-
-
-class Logs(unittest.TestCase):
-    def test_incomplete_line_is_ignored(self):
-        self.assertEqual(cell.parsed('{"type": "result"}\nnot an event\n{"type":"res'), [{"type": "result"}])
-
-    def test_final_answer_of_each_cli(self):
-        events = {"claude": [{"type": "result", "result": "Done."}],
-                  "codex": [{"type": "item.completed", "item": {"type": "agent_message", "text": "Done."}}],
-                  "agy": [{"event": "result", "result": {"response": "Done."}}]}
-        for cli in CLIS:
-            self.assertEqual(cell.final_answer(cli, events[cli]), "Done.", cli)
-            self.assertEqual(cell.final_answer(cli, []), "", cli)
 
 
 class States(unittest.TestCase):

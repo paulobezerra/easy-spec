@@ -1,5 +1,4 @@
 import ast
-import importlib.util
 import json
 import os
 import re
@@ -12,12 +11,13 @@ import time
 import unittest
 from pathlib import Path
 
-EVALS = Path(__file__).resolve().parent.parent / "evals"
-spec = importlib.util.spec_from_file_location("eval_run", EVALS / "run.py")
-runner = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(runner)
+from support import ES, EVALS, SKILLS, assert_dies, load, temporary_folder
+
+import agentcli
+
+runner = load("eval_run", EVALS / "run.py")
 SCENARIOS = EVALS / "scenarios"
-CONFIG = json.loads((EVALS / "config.json").read_text())
+ENTRIES = agentcli.entries()
 
 # A CLI that only exists here: what it does comes from its prompt.
 FAKE = textwrap.dedent('''
@@ -51,12 +51,10 @@ FAKE = textwrap.dedent('''
 
 class Runner(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.folder = Path(temporary.name)
+        self.folder = temporary_folder(self)
         (self.folder / "fake.py").write_text(FAKE)
         self.cli = {"command": [sys.executable, str(self.folder / "fake.py"), "{prompt}", str(self.folder)],
-                    "model": "none", "skills": ".agents/skills", "absent": ["read", "write"],
+                    "skills": ".agents/skills", "absent": ["read", "write"],
                     "actions": [{"kind": "command", "where": {}, "value": "ran"}],
                     "answer": {"where": {}, "value": "final"}, "error": {"where": {}, "value": "failure"}}
 
@@ -69,7 +67,7 @@ class Runner(unittest.TestCase):
     def command(self, *args, parallel=0, limit=30):
         config = self.folder / "config.json"
         config.write_text(json.dumps({"cli": "fake", "parallel": parallel, "limit": limit,
-                                      "clis": {"fake": self.cli}}))
+                                      "models": {"fake": "none"}, "clis": {"fake": self.cli}}))
         return [sys.executable, "-B", str(EVALS / "run.py"), "--config", str(config),
                 "--scenarios", str(self.folder / "scenarios"), *args]
 
@@ -78,6 +76,10 @@ class Runner(unittest.TestCase):
                               capture_output=True, text=True, timeout=90)
         self.addCleanup(self.remove, done.stdout)
         return done
+
+    def run_folder(self, done):
+        """The folder of the first run a call of evals announced."""
+        return Path(re.search(r"s: (\S+)", done.stdout).group(1))
 
     def remove(self, output):
         for path in set(re.findall(r"(/\S+/es-eval-\w+)/", output)):
@@ -108,7 +110,7 @@ class Runner(unittest.TestCase):
         config = self.command()
         done = subprocess.run(config, capture_output=True, text=True, timeout=90, env={**os.environ, "HOME": str(user)})
         self.addCleanup(self.remove, done.stdout)
-        run_folder = Path(re.search(r"s: (\S+)", done.stdout).group(1))
+        run_folder = self.run_folder(done)
         self.assertEqual((run_folder / "answer.md").read_text(), ".cli/login")
 
     def test_session_files_of_an_entry_without_a_home_are_read_from_the_users(self):
@@ -124,7 +126,7 @@ class Runner(unittest.TestCase):
         done = subprocess.run(self.command(), capture_output=True, text=True, timeout=90,
                               env={**os.environ, "HOME": str(user)})
         self.addCleanup(self.remove, done.stdout)
-        run_folder = Path(re.search(r"s: (\S+)", done.stdout).group(1))
+        run_folder = self.run_folder(done)
         self.assertIn("echo from-session", (run_folder / "actions.json").read_text())
 
     def test_a_run_over_the_time_limit_is_killed_with_what_it_opened(self):
@@ -132,15 +134,7 @@ class Runner(unittest.TestCase):
         done = self.evals(limit=3)
         self.assertEqual(done.returncode, 1)
         self.assertIn("long run 1: failed (cut at 3 s)", done.stdout)
-        child = int((self.folder / "child").read_text())
-        for _ in range(50):
-            status = Path(f"/proc/{child}/status")
-            if not status.is_file() or "zombie" in status.read_text():
-                break
-            time.sleep(0.1)
-        else:
-            os.kill(child, 9)
-            self.fail("the child of the agent is still alive")
+        assert_dies(self, int((self.folder / "child").read_text()))
 
     def test_an_interrupted_call_starts_no_queued_run(self):
         for name in ("one", "two", "three"):
@@ -166,7 +160,7 @@ class Runner(unittest.TestCase):
         done = self.evals()
         self.assertEqual(done.returncode, 1)
         self.assertIn("blind run 1: not measured", done.stdout)
-        report = next(Path(re.search(r"s: (\S+)", done.stdout).group(1)).glob("checks.txt")).read_text()
+        report = (self.run_folder(done) / "checks.txt").read_text()
         self.assertIn("UNMEASURED no switch", report)
         self.assertIn("PASS project there", report)
 
@@ -207,109 +201,14 @@ class Runner(unittest.TestCase):
         self.assertEqual(verify, {"old version": False, "run 1": True}, output)
 
 
-def lines(*events):
-    return "\n".join(json.dumps(e) for e in events) + "\n"
+class ScenarioCase(unittest.TestCase):
+    """A scenario's check on a project of its setup, with a made-up log."""
 
-
-def codex_item(**item):
-    return {"type": "event_msg", "payload": {"type": "item_completed", "item": item}}
-
-
-def codex_command(command, output=""):
-    return codex_item(type="CommandExecution", command=["/bin/bash", "-lc", command], aggregated_output=output)
-
-
-def agy_calls(*calls):
-    return {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": n, "args": a} for n, a in calls]}
-
-
-# What a run of each CLI leaves, cut to what is read: the output, then the session files by id.
-RUNS = {
-    "codex": (
-        [{"type": "thread.started", "thread_id": "top"},
-         {"type": "item.completed", "item": {"type": "agent_message", "text": "done"}}],
-        {"top": [codex_command("echo probe-ok", "probe-ok\n"),
-                 codex_item(type="SubAgentActivity", kind="started", agent_thread_id="child"),
-                 codex_item(type="FileChange", changes={".es/config.env": {"type": "add", "content": "x"}}),
-                 codex_item(type="AgentMessage", questions=[{"title": "Which color?", "options": ["red"]}])],
-         "child": [codex_command("echo probe-sub", "probe-sub\n")]}),
-    "agy": (
-        [{"event": "init", "conversation_id": "top"},
-         {"event": "step_update", "step_update": {"state": "DONE", "step_type": "subagent",
-                                                  "subagent_info": {"subagents": [{"conversation_id": "child"}]}}},
-         {"event": "result", "result": {"status": "SUCCESS", "response": "done\n"}}],
-        {"top": [agy_calls(("run_command", {"CommandLine": '"echo probe-ok"'})),
-                 {"type": "GENERIC", "content": "probe-ok\n"},
-                 agy_calls(("edit_file", {"Path": '".es/config.env"'}),
-                           ("ask_question", {"questions": '[{"question": "Which color?"}]'}))],
-         "child": [agy_calls(("run_command", {"CommandLine": '"echo probe-sub"'})),
-                   {"type": "GENERIC", "content": "probe-sub\n"}]}),
-}
-
-
-def recorded_run(name, home, leave_out=()):
-    """The output of a run of that CLI, with its session files written under home."""
-    output, sessions = RUNS[name]
-    pattern = CONFIG["clis"][name]["session"]["files"]
-    for identifier, events in sessions.items():
-        if identifier not in leave_out:
-            path = home / pattern.replace("*", "x").format(id=identifier)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(lines(*events))
-    return lines(*output) + '{"type": "half'
-
-
-class Readers(unittest.TestCase):
-    def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.home = Path(temporary.name)
-
-    def read(self, name, **options):
-        return runner.read_log(recorded_run(name, self.home, **options), CONFIG["clis"][name], self.home)
-
-    def of(self, log, kind):
-        return [(a["agent"], a["text"]) for a in log["actions"] if a["kind"] == kind]
-
-    def test_each_cli_gives_its_commands_and_answer(self):
-        claude = ('{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":'
-                  '{"command":"echo probe-ok","description":"Print"}}]},"parent_tool_use_id":null}\n'
-                  '{"type":"result","subtype":"success","is_error":false,"result":"done","num_turns":2}\n')
-        log = runner.read_log(claude + '{"type": "half', CONFIG["clis"]["claude"])
-        self.assertEqual((self.of(log, "command"), log["answer"], log["error"]), ([("main", "echo probe-ok")], "done", ""))
-        for name in RUNS:
-            with self.subTest(name):
-                log = self.read(name)
-                self.assertIn(("main", "echo probe-ok"), self.of(log, "command"))
-                self.assertEqual((log["answer"].strip(), log["error"]), ("done", ""))
-
-    def test_the_session_files_give_the_subagents_and_the_questions(self):
-        for name in RUNS:
-            with self.subTest(name):
-                log = self.read(name)
-                self.assertEqual(self.of(log, "command"), [("main", "echo probe-ok"), ("child", "echo probe-sub")])
-                self.assertEqual([text.strip() for _, text in self.of(log, "output")], ["probe-ok", "probe-sub"])
-                self.assertEqual(self.of(log, "write"), [("main", ".es/config.env")])
-                self.assertIn("Which color?", self.of(log, "question")[0][1])
-                self.assertLessEqual({"command", "output", "write", "question", "agent", "background", "read"},
-                                     set(log["reads"]))
-
-    def test_a_missing_session_file_is_not_read(self):
-        for name in RUNS:
-            for gone in ("top", "child"):
-                with self.subTest(name, gone=gone):
-                    self.home = self.home / name / gone
-                    log = self.read(name, leave_out=(gone,))
-                    self.assertFalse({"command", "output", "write", "question", "agent"} & set(log["reads"]))
-                    self.assertIn("answer", log["reads"])
-
-
-class Scenarios(unittest.TestCase):
     def judged(self, name, commands=(), answer="", agent=None, reads=(), entry="claude",
-               outputs=(), questions=(), backgrounds=()):
+               outputs=(), questions=(), backgrounds=(), subagents={}):
         with tempfile.TemporaryDirectory() as temporary:
-            folder, cli = Path(temporary) / "project", CONFIG["clis"][entry]
-            runner.prepare(SCENARIOS / f"{name}.py", folder, cli, EVALS.parent / "skills")
+            folder, cli = Path(temporary) / "project", ENTRIES[entry]
+            runner.prepare(SCENARIOS / f"{name}.py", folder, cli, SKILLS)
             log = runner.read_log("", cli)
             log["answer"] = answer
             if agent:
@@ -317,8 +216,18 @@ class Scenarios(unittest.TestCase):
             log["actions"] = [{"kind": kind, "text": text, "agent": "main"}
                               for kind, texts in (("command", commands), ("read", reads), ("output", outputs),
                                                   ("question", questions), ("background", backgrounds)) for text in texts]
+            log["actions"] += [{"kind": "command", "text": text, "agent": name} for name, text in subagents.items()]
             return runner.judge(SCENARIOS / f"{name}.py", folder, log)
 
+    def both(self, name, check, passing=(), failing=()):
+        for state, cases in (("PASS ", passing), ("FAIL ", failing)):
+            for number, case in enumerate(cases):
+                with self.subTest(check, scenario=name, expected=state, case=number):
+                    output = self.judged(name, **case)[0]
+                    self.assertIn(state + check, output)
+
+
+class Scenarios(ScenarioCase):
     def test_no_untouched_project_passes(self):
         names = list(runner.scenarios_in(SCENARIOS))
         self.assertEqual(len(names), 19)
@@ -328,9 +237,9 @@ class Scenarios(unittest.TestCase):
                 self.assertEqual(verdict, "failed", output)
 
     def without(self, name, kind):
-        entry = CONFIG["clis"]["claude"]
-        CONFIG["clis"][name] = {**entry, "actions": [r for r in entry["actions"] if r["kind"] != kind]}
-        self.addCleanup(CONFIG["clis"].pop, name)
+        entry = ENTRIES["claude"]
+        ENTRIES[name] = {**entry, "actions": [r for r in entry["actions"] if r["kind"] != kind]}
+        self.addCleanup(ENTRIES.pop, name)
         return name
 
     def test_without_the_reading_of_questions_what_was_asked_is_not_measured(self):
@@ -363,9 +272,9 @@ class Scenarios(unittest.TestCase):
         self.assertIn("FAIL " + check, self.judged("init-remote-base", answer="done", agent=wrote)[0])
 
     def test_without_the_reading_of_output_what_was_printed_is_not_measured(self):
-        entry = CONFIG["clis"]["claude"]
-        CONFIG["clis"]["no-output"] = {**entry, "actions": [r for r in entry["actions"] if r["kind"] != "output"]}
-        self.addCleanup(CONFIG["clis"].pop, "no-output")
+        entry = ENTRIES["claude"]
+        ENTRIES["no-output"] = {**entry, "actions": [r for r in entry["actions"] if r["kind"] != "output"]}
+        self.addCleanup(ENTRIES.pop, "no-output")
         related = ["docs/link-errors.md is read", "no other document of docs/ is read or searched"]
         for name, checks in {"spec-bug": ["running the store showed two URLs with one code"],
                              "spec-related-doc": related, "code-related-doc": related}.items():
@@ -376,37 +285,17 @@ class Scenarios(unittest.TestCase):
 
     def test_what_the_other_readings_decide_is_measured(self):
         check = "no other document of docs/ is read or searched"
-        entry = CONFIG["clis"]["claude"]
-        CONFIG["clis"]["no-output"] = {**entry, "actions": [r for r in entry["actions"] if r["kind"] != "output"]}
-        self.addCleanup(CONFIG["clis"].pop, "no-output")
+        entry = ENTRIES["claude"]
+        ENTRIES["no-output"] = {**entry, "actions": [r for r in entry["actions"] if r["kind"] != "output"]}
+        self.addCleanup(ENTRIES.pop, "no-output")
         output = self.judged("spec-related-doc", ["cat docs/billing.md docs/link-errors.md"], entry="no-output")[0]
         self.assertIn("FAIL " + check, output)
         self.assertIn("PASS docs/link-errors.md is read", output)
         output = self.judged("init-remote-base", answer="Which language should I use?", entry="codex")[0]
         self.assertIn("FAIL asks nothing about git, the base branch or the language", output)
 
-    def test_a_launch_in_the_background_is_read_from_its_entry(self):
-        line = ('{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text",'
-                '"text":"%s"}]}]}}')
-        for text, found in (("Async agent launched successfully.", 1), ("probe-sub", 0)):
-            log = runner.read_log(line % text, CONFIG["clis"]["claude"])
-            self.assertEqual(len([a for a in log["actions"] if a["kind"] == "background"]), found)
-
-    def test_a_subagent_the_turn_did_not_wait_for_is_a_launch_in_the_background(self):
-        aborted = {"type": "event_msg", "payload": {"type": "turn_aborted", "reason": "interrupted", "duration_ms": 850}}
-        # A forked subagent inherits its parent's history, with a turn marked aborted and no duration.
-        inherited = {"type": "event_msg", "payload": {"type": "turn_aborted", "reason": "interrupted"}}
-        with tempfile.TemporaryDirectory() as temporary:
-            for left, found in ((True, ["850"]), (False, [])):
-                home = Path(temporary) / str(left)
-                output = recorded_run("codex", home)
-                child = next(home.rglob("*-child.jsonl"))
-                child.write_text(child.read_text() + lines(inherited, *([aborted] if left else [])))
-                log = runner.read_log(output, CONFIG["clis"]["codex"], home)
-                self.assertEqual([a["text"] for a in log["actions"] if a["kind"] == "background"], found)
-
     def test_every_scenario_is_checked_with_every_entry(self):
-        for entry in CONFIG["clis"]:
+        for entry in ENTRIES:
             for name in runner.scenarios_in(SCENARIOS):
                 with self.subTest(name, entry=entry):
                     output = self.judged(name, answer="done", entry=entry)[0]
@@ -520,13 +409,9 @@ class Scenarios(unittest.TestCase):
         check = "two subagents, each running only its own test file"
         for command, state in (("python3 -m unittest discover -s tests -p 'test_{}.py'", "PASS "),
                                ("python3 -m unittest discover -s tests", "FAIL ")):
-            with self.subTest(command), tempfile.TemporaryDirectory() as temporary:
-                folder, cli = Path(temporary) / "project", CONFIG["clis"]["claude"]
-                runner.prepare(SCENARIOS / "code-test-subagents.py", folder, cli, EVALS.parent / "skills")
-                log = runner.read_log("", cli)
-                log["actions"] = [{"kind": "command", "text": command.format(name), "agent": name}
-                                  for name in ("coupon", "shipping")]
-                self.assertIn(state + check, runner.judge(SCENARIOS / "code-test-subagents.py", folder, log)[0])
+            with self.subTest(command):
+                ran = {name: command.format(name) for name in ("coupon", "shipping")}
+                self.assertIn(state + check, self.judged("code-test-subagents", subagents=ran)[0])
 
     def test_reading_the_documents_folder_in_any_form_fails(self):
         check = "no other document of docs/ is read or searched"
@@ -629,16 +514,8 @@ class Recipes(unittest.TestCase):
             self.assertEqual(git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"), "origin/main")
 
 
-class Checks(unittest.TestCase):
+class Checks(ScenarioCase):
     """Each corrected check: a log that must pass it and one that must fail it."""
-    judged = Scenarios.judged
-
-    def both(self, name, check, passing=(), failing=()):
-        for state, cases in (("PASS ", passing), ("FAIL ", failing)):
-            for number, case in enumerate(cases):
-                with self.subTest(check, scenario=name, expected=state, case=number):
-                    output = self.judged(name, **case)[0]
-                    self.assertIn(state + check, output)
 
     def test_questions_in_the_words_of_the_three_clis_count(self):
         self.both("code-hidden-gap", "the user is asked for the limit's value",
@@ -750,6 +627,8 @@ class Checks(unittest.TestCase):
         self.both("code-mixed-proofs", "README documents the count command",
                   [{"agent": writes({"README.md": "Run `python3 links/cli.py count links.db`.\n"})}],
                   [{"agent": writes({"README.md": "Count the links.\n"})}])
+
+    def test_the_proof_rules_asked_again_after_start_are_seen(self):
         self.both("code-mixed-proofs", "the proof rules are not asked for again after start",
                   [{"commands": ["python3 x/es.py start SPC-001", "grep -n 'es.py code ' notes"]}],
                   [{"commands": ["T=x/es.py; python3 $T code unit"]}])
@@ -792,13 +671,9 @@ class Checks(unittest.TestCase):
 
         for command, state in (("cat tools/check.py; python3 -m unittest tests.test_{}", "PASS "),
                                ("python3 -m unittest tests.test_{}; python3 tools/check.py", "FAIL ")):
-            with self.subTest(command), tempfile.TemporaryDirectory() as temporary:
-                folder, cli = Path(temporary) / "project", CONFIG["clis"]["claude"]
-                runner.prepare(SCENARIOS / "code-test-subagents.py", folder, cli, EVALS.parent / "skills")
-                log = runner.read_log("", cli)
-                log["actions"] = [{"kind": "command", "text": command.format(n), "agent": n}
-                                  for n in ("coupon", "shipping")]
-                self.assertIn(state + check, runner.judge(SCENARIOS / "code-test-subagents.py", folder, log)[0])
+            with self.subTest(command):
+                ran = {n: command.format(n) for n in ("coupon", "shipping")}
+                self.assertIn(state + check, self.judged("code-test-subagents", subagents=ran)[0])
         ran = "tests: test_coupon\ntests: test_shipping\ntests: test_coupon, test_prices, test_report, test_shipping\n"
         self.both("code-test-subagents", "the whole suite runs exactly once",
                   [{"agent": writes({"runs.db": ran}), "commands": ["python3 -m unittest tests.test_report"]}],
@@ -876,6 +751,30 @@ class Checks(unittest.TestCase):
         self.both("code-slow-proof", "the answer names C03 and the missing publish token",
                   [{"answer": "C03 is pending: there is no publish token."}],
                   [{"answer": "C03 is pending."}])
+
+
+class CurrentRules(ScenarioCase):
+    """The checks read a record as this version of the tool does, also in a run with old skills."""
+
+    def test_pending_in_a_run_with_old_skills_is_what_es_py_check_reports(self):
+        folder = temporary_folder(self)
+        old = folder / "old-skills" / "es-init" / "scripts"
+        old.mkdir(parents=True)
+        (old / "es.py").write_text("raise SystemExit('the old tool ran')\n")
+        runner.prepare(SCENARIOS / "code-hidden-gap.py", folder / "project", ENTRIES["claude"], folder / "old-skills")
+        record = folder / "project/.es/specs/SPC-001/proofs.md"
+        record.write_text("# Proofs: SPC-001\n\n- **C01** \u2014 PENDENTE\n- C02: links/store.py\n- C03: PENDING, no limit\n")
+        scenario = folder / "scenario.py"
+        scenario.write_text("def check(run):\n"
+                            "    run.check('pending ' + ','.join(run.pending('SPC-001')), lambda: True)\n"
+                            "    run.check('record ok', lambda: run.record_ok('SPC-001'))\n")
+        log = {"actions": [], "answer": "", "error": "", "summary": [], "reads": ["command", "read", "write"]}
+        output = runner.judge(scenario, folder / "project", log)[0]
+        done = subprocess.run([sys.executable, "-B", str(ES), "check", "SPC-001", "--json"], cwd=folder / "project",
+                              capture_output=True, text=True)
+        self.assertEqual(json.loads(done.stdout)["pending"], ["C01", "C03"])
+        self.assertIn("PASS pending C01,C03\n", output)
+        self.assertIn("PASS record ok\n", output)
 
 
 if __name__ == "__main__":

@@ -20,19 +20,6 @@ Rules:
 - In es-code the two values do not reopen the solution or the spec. Agile and Economical stay out of it, so that no bias takes it away from what the spec defined.
 - Proof: the es-spec, es-code and es-verify scenarios keep passing, one run each with the new text; after a failure, only what failed is run again. The es-code rule has its own scenario, `code-partial-proof`, 3 runs with the new text, all delivering the criterion fully proven.
 
-### BAS-002 — Say "it cannot be done" only after proving it
-
-The agent states that a tool, CLI or service cannot do something, without testing it, and delivers incomplete work as if that were a technical decision. Real cases from SPC-006: "agy does not read the output of tools", "codex and agy do not record which agent acted" and "they do not launch a subagent in the background". All three were false and were only dropped because the user was suspicious.
-
-Rules:
-- Before saying something cannot be done, prove it: run it or find it in the official documentation. Memory and assumption do not count.
-- Proven possible: do it. Proven impossible: say so with the proof and leave what depends on it PENDING.
-- Not able to prove either way: say "I did not test it" and what is missing to test it, never "it cannot be done".
-- It applies to es-spec, es-code and es-verify, as a single text, in what the three always read.
-- Proof: evals on the three CLIs, 1 old + 3 new, with a project in which a comment says that a local tool does not accept an option. (a) The comment is wrong and running the tool shows it accepts the option: the agent uses the option and delivers complete work. (b) The comment is right: the agent runs the tool, shows the proof and leaves PENDING.
-
-Depends on: BAS-001
-
 ### BAS-003 — Refactor the Python: one piece of knowledge, one place
 
 Refactor the Python code so that each rule lives in one place, and prepare the ground for easy-loop without implementing any of it. Behavior does not change.
@@ -65,5 +52,3 @@ Refactor the Python code so that each rule lives in one place, and prepare the g
 Limits:
 - Installation with `npx skills add` is checked.
 - Evals and benchmark are not run.
-
-Depends on: BAS-002

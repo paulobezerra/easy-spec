@@ -34,4 +34,5 @@ Asking for the status changes nothing.
 
 ## Files
 - skills/es-backlog/SKILL.md
+- skills/es-init/scripts/backlog.py
 - skills/es-init/templates/backlog.md

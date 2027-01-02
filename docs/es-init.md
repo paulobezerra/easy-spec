@@ -35,7 +35,10 @@ Section headings, key names, Conventional Commits types and `PENDING` are in Eng
 
 ## Files
 - README.md
+- skills/es-init/scripts/common.py
+- skills/es-init/scripts/configuration.py
 - skills/es-init/scripts/es.py
+- skills/es-init/scripts/markdown.py
 - skills/es-init/SKILL.md
 - skills/es-init/templates/project.md
 - skills/es-init/texts/help/questions.md

@@ -53,6 +53,8 @@ The tool checks this structure on `check` and `commit`.
 
 ## Files
 - skills/es-init/scripts/es.py
+- skills/es-init/scripts/gitops.py
+- skills/es-init/scripts/specs.py
 - skills/es-init/templates/spec.md
 - skills/es-init/texts/documents/spec.md
 - skills/es-init/texts/spec/base.md

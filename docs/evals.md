@@ -1,6 +1,6 @@
 # evals
 
-Specs: SPC-005, SPC-006
+Specs: SPC-005, SPC-006, BAS-003
 
 ## Purpose
 For whoever changes the skills: scenarios that run an agent in a throwaway project and say whether it behaved as the skills ask.
@@ -15,7 +15,7 @@ With nothing named, every scenario runs once. A skill name runs the scenarios wh
 Evals are cheap: every change to a text an agent follows runs the evals of that text, and only those, without asking, with a cheap model.
 
 ### Configuration
-`evals/config.json` holds the CLI used when `--cli` is not given (`claude`), the limit of runs at once (`parallel`, 0 means no limit), the time limit of a run in seconds (180) and one entry per CLI (`claude`, `codex`, `agy`). An entry gives the command, the cheap model, the folder where the CLI looks for skills, how to read its output and, when they hold what the output does not, its session files. Under `absent` are the readings that cannot exist there (`codex` has no tool to read files; `agy` hands a subagent's result back to the same run, so none is left behind). Neither `codex` nor `agy` can launch a subagent in the foreground: for `codex`, a launch in the background is a subagent the turn did not wait for, read from its aborted turn. `home` gives each run a home of its own holding only the files listed (the login), so that the skills installed for the user are not loaded; its session files stay in the run folder. A new CLI is a new entry. At the time limit the agent and the processes it opened are killed.
+`evals/config.json` holds the CLI used when `--cli` is not given (`claude`), the limit of runs at once (`parallel`, 0 means no limit), the time limit of a run in seconds (180) and the cheap model of each CLI (`models`). What each CLI is (command, permissions, how to read it) is in its entry of `agentcli/config.json` (see `agentcli.md`), so a new CLI is a new entry there and its model here. Some readings cannot exist in a CLI (`codex` has no tool to read files; `agy` hands a subagent's result back to the same run, so none is left behind). Neither `codex` nor `agy` can launch a subagent in the foreground: for `codex`, a launch in the background is a subagent the turn did not wait for, read from its aborted turn. `home` gives each run a home of its own holding only the files listed (the login), so that the skills installed for the user are not loaded; its session files stay in the run folder. At the time limit the agent and the processes it opened are killed.
 
 ### Verdicts
 Each run is announced when it ends, with its verdict, its seconds and its folder. The verdict comes from the scenario's `check`, never from a model:
@@ -63,7 +63,7 @@ A scenario is one file, `evals/scenarios/<name>.py`: data at the top, then `chec
 | `BASE`, `FILES` | Shared projects of `evals/bases/` and the files that differ from them |
 | `COMMITS`, `CHECKOUT`, `REMOTE` | Later commits by branch, the branch left checked out and the default branch of a remote |
 
-All reading of what an agent did is in `evals/checklib.py`. A check judges by what happened (files, git, records, what tools printed) whenever it can, and declares nothing about the CLI: `checklib.py` sees what the check read. So a scenario reads the log inside its check, never before it. A run has no screen, so a check that expects a question looks for it in the final answer: one put only to the question tool was asked of no one. To run one check file on a kept project: `python3 evals/checklib.py <scenario.py> <project of a run>`.
+All reading of what an agent did is in `evals/checklib.py`, which reads the CLI logs through `agentcli` and specs, proof records, the backlog and documents with the tool's own modules, always of the current version, also in a run with old skills. A check judges by what happened (files, git, records, what tools printed) whenever it can, and declares nothing about the CLI: `checklib.py` sees what the check read. So a scenario reads the log inside its check, never before it. A run has no screen, so a check that expects a question looks for it in the final answer: one put only to the question tool was asked of no one. To run one check file on a kept project: `python3 evals/checklib.py <scenario.py> <project of a run>`.
 
 ## Files
 - evals/
