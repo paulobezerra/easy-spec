@@ -1,6 +1,6 @@
 # es-code
 
-Specs: EAS-001, SPC-003, SPC-004, SPC-005, SPC-006
+Specs: EAS-001, SPC-003, SPC-004, SPC-005, SPC-006, BAS-003
 
 ## Purpose
 For whoever has a spec: `es-code <ID>` implements it and records a proof for every acceptance criterion.

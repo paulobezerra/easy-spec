@@ -1,5 +1,7 @@
 # agentcli
 
+Specs: BAS-003
+
 ## Purpose
 For whoever runs coding agents from Python in this repository (evals and benchmark): one library that calls Claude Code, Codex and Antigravity and reads what they did. It uses only the standard library and nothing else of the repository, so the folder can be copied and used on its own.
 
